@@ -4,7 +4,7 @@ function createScore() {
   const cache = new Map();
   let cover = false, current = null, file = null, busy = "", ticket = "", cancelled = false;
   let playing, timer, draft, lastTempo;
-  const demo = "X:1\nT:Orange\nM:4/4\nL:1/4\nQ:1/4=100\nK:C\nC E G A | G2 E2 | F A G E | D2 C2 |";
+  const demo = 'X:1\nT:Orange\nM:4/4\nL:1/4\nQ:1/4=100\nK:C\n"C"C E G A | "Am7"G2 E2 | "Fmaj7"F A G E | "G7"D2 "C"C2 |';
   const manual = () => group === "music" && cover;
   const blocked = () => group === "music" && (!!busy || (cover && !current));
   const usable = () => enabled("sheetsage2") && !gpu.error;
@@ -15,7 +15,7 @@ function createScore() {
       playing.stop();
       playing = null;
     }
-    document.querySelectorAll(".play-score").forEach(b => b.textContent = tr("试听旋律"));
+    document.querySelectorAll(".play-score").forEach(b => b.textContent = tr("试听乐谱"));
   }
   function parse(raw) {
     if (!/^K:.+\n/m.test(raw) || raw.length > 65536 || /<\/?[a-z][^\n>]*>|\x00/i.test(raw) ||
@@ -211,7 +211,7 @@ function createScore() {
       $("notation").scrollTop = scroll;
       lastTempo = Math.round(t.getBpm());
       $("score-tempo").value = lastTempo;
-      hint.textContent = tr(t.warnings?.length ? "部分记号无法识别，请试听并检查乐谱。" : "试听只播放音符。生成音乐时，ACE 会根据乐谱重新编曲。");
+      hint.textContent = tr(t.warnings?.length ? "部分记号无法识别，请试听并检查乐谱。" : '在音符前标注和弦（如 "Am"A2）即可试听伴奏。ACE 生成音乐时会重新编曲。');
       draft = raw;
     } catch (e) { hint.textContent = message(e.message); }
     finally {
@@ -266,7 +266,7 @@ function createScore() {
     audio.pause();
     player.pause();
     const tune = parse(editor.open ? clean(text.value) : current.abc);
-    const seq = tune.setUpAudio({chordsOff:true});
+    const seq = tune.setUpAudio({chordsOff: false});
     const scale = 60 / seq.tempo / tune.getBeatLength();
     const seconds = Math.min(240, seq.totalDuration * scale);
     if (!Number.isFinite(seconds) || seconds <= 0) throw Error();
@@ -280,9 +280,11 @@ function createScore() {
       const begin = Math.round(note.start * scale * rate);
       const len = Math.min(samples.length - begin, Math.ceil(note.duration * scale * rate));
       const freq = 440 * 2 ** ((note.pitch - 69) / 12) * 2 * Math.PI / rate;
+      // abcjs assigns lower velocities to the bass and chord accompaniment.
+      const gain = 0.16 * (note.volume ?? 100) / 100;
       for (let i = 0; i < len; i++) {
         const envelope = Math.min(1, i/140, (len-i)/900) * Math.exp(-2*i/rate);
-        samples[begin+i] += 0.16 * envelope * Math.sin(i*freq);
+        samples[begin+i] += gain * envelope * Math.sin(i*freq);
       }
     }
     playing = audioContext.createBufferSource();
