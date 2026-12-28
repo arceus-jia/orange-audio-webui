@@ -1,5 +1,5 @@
 from http.client import HTTPConnection
-from http.server import ThreadingHTTPServer
+from http.server import HTTPServer
 from pathlib import Path
 import sys
 import tempfile
@@ -13,7 +13,7 @@ import launch
 
 class SharedTest(unittest.TestCase):
     def setUp(self):
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), launch.Page)
+        self.server = HTTPServer(("127.0.0.1", 0), launch.Page)
         self.server.shared = True
         self.server.music_key = b"test-only"
         self.server.settings = launch.preferences({})
@@ -60,4 +60,6 @@ class SharedTest(unittest.TestCase):
             infer.assert_not_called()
             headers["X-ACE-Terms"] = "accepted"
             self.assertEqual(self.post(headers), 200)
+            # The next request starts only after the previous handler has cleaned up.
+            self.assertEqual(self.post({"X-Workbench": "status"}), 200)
             self.assertFalse(list(Path(tmp).rglob("*.wav")))
