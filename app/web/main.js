@@ -995,8 +995,10 @@ function openLinkedGroup() {
     score.stop();
     document.querySelectorAll("audio").forEach(audio => audio.pause());
   } else selectGroup(next);
-  if (location.hash === "#model-guide") $("model-guide").scrollIntoView();
-  else window.scrollTo(0, 0);
+  if (location.hash === "#model-guide") {
+    $("model-guide").open = true;
+    $("model-guide").scrollIntoView();
+  } else window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", () => {
   openLinkedGroup();
