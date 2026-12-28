@@ -84,30 +84,30 @@
             <img class="avatar" src="/avatar.jpg" alt="" width="76" height="76" />
             <div>
               <h2 class="guide-title">关于与使用教程</h2>
-              <p><span>当前网页版本</span> · __VERSION__</p>
+              <p><span>当前运行版本</span> · __VERSION__</p>
             </div>
           </div>
           <section class="card guide-links">
-            <h2>网盘正式版 · Orange Audio WebUI v1.1</h2>
+            <h2>下载与更新</h2>
             <p class="hint">适用于配备 NVIDIA 显卡的 64 位 Windows 10 / 11 电脑。百度网盘提取码 k9j2。</p>
             <div>
               <a class="secondary" href="https://github.com/arceus-jia/orange-audio-webui" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
               <a class="secondary" href="https://pan.baidu.com/s/1o7-fcb750WaOmq2PRvFwfw?pwd=k9j2" target="_blank" rel="noopener noreferrer">百度网盘 ↗</a>
               <a class="secondary" href="https://pan.quark.cn/s/c7f9f330d854" target="_blank" rel="noopener noreferrer">夸克网盘 ↗</a>
             </div>
-            <p class="hint"><strong>首次安装</strong>　在「02_整合包」选 lite 轻量版或 full 完整版，下载其中一种即可。解压后双击「启动.bat」。</p>
-            <p class="hint"><strong>已安装 v1.1</strong>　暂时无需更新。语音转文字和声音分离仍在 v1.2 预览版中测试，尚未发布对应的整合包或补丁。</p>
+            <p class="hint"><strong>首次安装</strong>　从「02_整合包」选 lite 轻量版或 full 完整版。单个 ZIP 直接解压，分卷包下齐同一版本的所有分卷后从 .001 解压。双击「启动.bat」。</p>
+            <p class="hint"><strong>查看更新</strong>　打开上方网盘分享链接，查看「00_下载说明.txt」和最新版本号。之前转存的副本可能已经过时。</p>
           </section>
           <section class="card guide-upgrade">
-            <h2>从 v1.0 升级到 v1.1</h2>
-            <p class="hint">只需下载补丁（约 466 MB），无需重下整合包。</p>
+            <h2>如何升级 Windows 整合包</h2>
+            <p class="hint">先在要升级的电脑上打开工作台，查看浏览器标签页里的版本号。有匹配的补丁时，只需下载补丁。</p>
             <ol>
-              <li>打开网盘「04_升级补丁」，下载 Orange_Audio_WebUI_1.0_to_1.1_Update.zip。</li>
+              <li>在网盘「04_升级补丁」里找对应的补丁。文件名中 _to_ 前是起始版本，后是目标版本。起始版本必须与你安装的版本一致。</li>
               <li>关闭工作台和启动窗口，备份 output 文件夹和 cache/settings.json。</li>
               <li>把补丁 ZIP 放到原来的「启动.bat」旁边，选择「解压到当前文件夹」，允许合并文件夹并替换同名文件。</li>
-              <li>双击原来的「启动.bat」。浏览器标签页显示 Orange Audio WebUI 1.1 就说明升级成功。</li>
+              <li>双击原来的「启动.bat」，确认浏览器标签页显示补丁的目标版本号。</li>
             </ol>
-            <p class="hint">补丁不含模型，原有语音模型可以继续用。需要音乐创作时，从「03_模型」下载 ACE Q4 或 Q8，自动扒谱还需 SheetSage2。</p>
+            <p class="hint">没有直接升级的补丁时，按网盘说明逐版升级，或把新版整合包解压到新文件夹。新功能需要的模型可从「03_模型」单独下载。</p>
           </section>
           <section class="card guide-list">
             <h2>使用教程</h2>
