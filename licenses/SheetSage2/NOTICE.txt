@@ -6,4 +6,4 @@ Only for non-commercial use. See LICENSE and THIRD_PARTY_NOTICES.md.
 The audio.cpp team converted the model to GGUF and merged the LoRA weights into the MERT backbone.
 https://huggingface.co/audio-cpp/SheetSage2-GGUF/tree/4e88814450385334524e50df43724af583f74206
 sheetsage2-orig.gguf  SHA-256 d858bfdf5ac7be16261ac6ee38754d6fca502149131b44a5262b4039fb72876e
-Redistributed unchanged. No endorsement is implied.
+Downloaded separately without modification. No endorsement is implied.

@@ -1,0 +1,109 @@
+# Orange Audio WebUI
+
+在浏览器里配音、改词、换声和创作音乐。模型在自己的 NVIDIA 显卡上运行，界面支持中文和英文。只下载要用的模型，切换标签页不会触发加载。
+
+**Windows 10 / 11 想解压即用？** [下载 1.1 整合包、模型库和图文说明（百度网盘）](https://pan.baidu.com/s/1JKGtKIhpmH-XbNJEsCALHg?pwd=r6f3) · 提取码 `r6f3`
+
+第一次用推荐轻量版。进入网盘的「02_整合包」，将同一版所有分卷下载到同一个文件夹。用 7-Zip 解压 `.zip.001`，然后双击 `启动.bat`。详细步骤见网盘里的 `00_下载说明.txt`。
+
+| Windows 1.1 | 下载量 | 已包含的模型 |
+| --- | ---: | --- |
+| 轻量版 Lite | 18.12 GB，3 卷 | 千问 0.6B 配音和克隆、F5 中英、Seed-VC v1、ACE Q4、自动扒谱 |
+| 完整版 Full | 30.14 GB，5 卷 | 全部 8 个语音模型、ACE Q8、自动扒谱。Q4 可另下 |
+| 纯净版 Core | 3.65 GB，1 个 ZIP | 仅程序和运行环境，模型自选 |
+
+已经安装 Windows 1.0 的用户可以从「04_升级补丁」更新。下文介绍独立的源码安装流程。
+
+## 从源码运行
+
+适用于 x86-64 Linux 和 Windows 10 / 11，使用 Python 3.11、PyTorch 2.8 和 NVIDIA CUDA 12.8。准备好支持该版本 CUDA 的显卡驱动、[Git](https://git-scm.com/downloads)、[uv](https://docs.astral.sh/uv/getting-started/installation/) 和 `curl`。可先运行 `nvidia-smi` 检查驱动。建议预留至少 25 GB 磁盘空间，安装全部模型时建议预留 65 GB 或更多。
+
+### 1. 下载代码并安装依赖
+
+```sh
+git clone https://github.com/arceus-jia/orange-audio-webui.git
+cd orange-audio-webui
+uv run --no-project --python 3.11 install.py
+```
+
+安装脚本会准备两个独立的虚拟环境，避免不同模型依赖的 Transformers 版本冲突。它还会从 [audio.cpp v0.9.9](https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.9) 下载音乐推理库并校验。只做语音可在命令末尾加 `--skip-music`，以后重新运行完整命令即可补装。模型权重单独安装。
+
+### 2. 下载一个模型，生成第一句话
+
+**Linux**
+
+```sh
+.venv/bin/python download.py qwen-0.6B-custom
+.venv/bin/python app/launch.py
+```
+
+**Windows PowerShell**
+
+```powershell
+.\.venv\Scripts\python.exe download.py qwen-0.6B-custom
+.\.venv\Scripts\python.exe app\launch.py
+```
+
+打开 [http://127.0.0.1:7860](http://127.0.0.1:7860)，在「文字生成」里点「载入示例」，再点「生成语音」。默认会自动打开浏览器。本机模式将 WAV 存到 `output/`。退出时在终端按 Ctrl+C。
+
+首次提交需要加载模型，页面会显示加载和推理进度。同一个模型会复用，切换模型并提交任务时才替换。可以点「释放显存」，或在本机的设置中修改空闲时间，默认 10 分钟。
+
+### 3. 根据需要添加模型
+
+以下命令中的 `python` 指项目 `.venv` 的 Python，路径同上。下载脚本从指定版本的 Hugging Face 仓库获取权重，校验 SHA-256，并跳过校验通过的文件。
+
+| 工具 | 模型 ID | 建议显存 |
+| --- | --- | ---: |
+| 文字生成，9 种预设音色 | `qwen-0.6B-custom` / `qwen-1.7B-custom` | 6 / 8 GB |
+| 音色克隆，上传参考声音 | `qwen-0.6B` / `qwen-1.7B` | 6 / 8 GB |
+| 局部改词，试听后拖动选区 | `f5` 中英 / `f5-ja` 日语 | 4 GB |
+| 音色转换，保留原台词 | `seed-v1` / `seed-v2` | 4 / 6 GB |
+| 音乐创作，选择一种量化版本即可 | `ace-q4` / `ace-q8` | 8 / 12 GB |
+| 从歌曲自动扒谱 | `sheetsage2` | 10 GB |
+
+显存需求随音频时长和其他程序变化。日语 F5 首次下载需要临时保存约 5.4 GB 的原始检查点，导出推理权重后自动清理。
+
+```sh
+python download.py
+python download.py f5 seed-v1 qwen-0.6B
+```
+
+已有网盘「03_模型」的 ZIP 也可以直接用。将 ZIP **解压到含有 install.py 的项目根目录**，允许合并目录。在网页点击「模型管理 → 重新扫描」。例如最终路径应为 `models/ace/ace-music-v1-flash-q4_0.gguf`，避免多套一层 `models`。更新已加载的权重时请先关闭工作台。
+
+### 音乐创作
+
+基于 [ACE Music](https://acemusic.ai) v1 Flash 和 [SheetSage2](https://huggingface.co/m-a-p/SheetSage2)。请先阅读 [ACE 社区许可和可接受使用政策](licenses/ACE/LICENSE)，同意后再执行以下命令。也可将模型 ID 换成 `lite`、`full` 或 `all`，前两者与上面的整合包搭配相同，最后一个安装全部 11 个模型。
+
+```sh
+python download.py ace-q4 sheetsage2 --accept-ace-license
+```
+
+- **自由生成**可以直接生成 WAV，也可以先生成乐谱、试听并修改。建议用英文描述曲风、乐器和人声，例如 `warm acoustic pop, soft piano, gentle female vocals`。歌词按演唱语言填写，纯音乐留空。
+- **Cover 翻唱**可以导入 ABC 乐谱，或上传有权使用的歌曲自动扒谱。扒谱完成后会释放模型，再由 ACE 按乐谱生成。可以先用 15 至 30 秒的片段试效果。想保留乐谱请在刷新前导出 ABC。
+
+## 在另一台电脑访问
+
+个人使用推荐通过 SSH 转发端口。在装有显卡的主机运行 `.venv/bin/python app/launch.py --no-browser`，在自己电脑上运行 `ssh -L 7860:127.0.0.1:7860 用户名@主机`，再打开本机的 7860 端口。
+
+在受信任的局域网可运行以下命令。共享模式监听所有 IPv4 网卡，没有通用账号验证。请用防火墙限制来源，不要直接暴露在公网。
+
+```sh
+.venv/bin/python app/launch.py --listen --port 7860
+```
+
+用服务器 IP 和端口访问。通过域名访问时，加 `--allow-host audio.example.org:7860`，与浏览器实际发送的 Host 一致。共享模式按浏览器保存界面设置，所有人共用一个推理队列。生成的 WAV 返回浏览器，页面关闭前请自行下载。共享模式不会将结果存入主机的 `output/`。
+
+若需限制音乐入口，可在共享模式添加 `--music-key-file cache/music.key`，文件内容为至少 24 位随机英文字母、数字、下划线或短横线。通过 `/#music/密钥` 打开，密钥仅限当前标签页。该选项只保护音乐入口。请通过 HTTPS 或 SSH 传输私密信息。
+
+## 更新和排查
+
+- 更新源码时先停服务，再执行 `git pull --ff-only` 和第 1 步的安装命令。原有 `models/`、`output/`、`cache/` 会保留。Windows 整合包补丁仅适用于整合包。
+- 下载中断可以重新执行相同命令。校验失败时先移走提示的文件再重试。若使用网盘模型包，检查解压层级和「模型管理」的校验结果。
+- 界面提示显卡不可用时检查 `startup.log`。推理失败时检查 `last-job.log`，可先缩短输入并切换较小模型。音频解码优先使用系统 FFmpeg，未找到时使用 imageio-ffmpeg。
+- 开发者可以用 `python -m unittest discover -s tests` 运行不依赖显卡和权重的测试。提交问题前请隐去日志中的个人路径和私密内容。
+
+## 开源许可和模型来源
+
+Orange Audio WebUI 源码采用 [GPL-3.0](LICENSE)。模型权重、第三方代码和示例保留各自许可，详见 [来源与修改说明](NOTICE.md)。仓库不包含模型权重、虚拟环境或用户生成的音频。
+
+使用自己拥有或获授权的声音、音乐和歌词。F5 和自动扒谱的相关模型有非商业使用限制。ACE Music 的托管服务、商业使用和模型训练另有条款，发布服务前请阅读[原始协议](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE)。

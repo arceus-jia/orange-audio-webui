@@ -1,0 +1,63 @@
+from http.client import HTTPConnection
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+import launch
+
+
+class SharedTest(unittest.TestCase):
+    def setUp(self):
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), launch.Page)
+        self.server.shared = True
+        self.server.music_key = b"test-only"
+        self.server.settings = launch.preferences({})
+        self.server.allowed_hosts = {"example.test"}
+        thread = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
+        thread.start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        quiet = patch.object(launch.Page, "log_message")
+        quiet.start()
+        self.addCleanup(quiet.stop)
+
+    def post(self, headers):
+        conn = HTTPConnection(*self.server.server_address, timeout=3)
+        self.addCleanup(conn.close)
+        headers = {"Host": "example.test", "Origin": "https://example.test", **headers}
+        conn.request("POST", "/", b"x", headers)
+        r = conn.getresponse()
+        r.read()
+        return r.status
+
+    def test_origin_and_shared_controls(self):
+        status = {"X-Workbench": "status"}
+        self.assertEqual(self.post(status), 200)
+        self.assertEqual(self.post({**status, "Origin": "https://untrusted.test"}), 403)
+        self.assertEqual(self.post({**status, "Host": "untrusted.test"}), 403)
+        for action in ("folder", "settings", "cancel-score"):
+            self.assertEqual(self.post({"X-Workbench": action}), 403)
+
+    def test_private_music_and_temporary_results(self):
+        def generate(job, fields):
+            (job / "render.wav").write_bytes(b"example")
+            return dict(seed=1, reused=False, duration=2, sample_rate=48000, elapsed=1)
+
+        headers = {"Content-Type": "multipart/form-data"}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(launch, "ROOT", Path(tmp)), \
+             patch.object(launch, "read_form", return_value={"model": "ace-q4"}), \
+             patch.object(launch.library, "inspect_model", return_value={"state": "ready"}), \
+             patch.object(launch, "generate", side_effect=generate) as infer:
+            (Path(tmp) / "cache").mkdir()
+            self.assertEqual(self.post(headers), 403)
+            headers["X-Music-Key"] = "test-only"
+            self.assertEqual(self.post(headers), 422)
+            infer.assert_not_called()
+            headers["X-ACE-Terms"] = "accepted"
+            self.assertEqual(self.post(headers), 200)
+            self.assertFalse(list(Path(tmp).rglob("*.wav")))

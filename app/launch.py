@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import subprocess
@@ -273,8 +274,8 @@ def main():
     key = b""
     if args.music_key_file:
         key = args.music_key_file.read_bytes().strip()
-        if not args.listen or len(key) < 24:
-            parser.error("--music-key-file requires --listen and a key of at least 24 bytes")
+        if not args.listen or not re.fullmatch(rb"[A-Za-z0-9_-]{24,}", key):
+            parser.error("--music-key-file requires --listen and a key of at least 24 URL-safe characters")
     for directory in ("cache", "output", "models"):
         (ROOT / directory).mkdir(exist_ok=True)
     print("正在检测 NVIDIA 显卡，请稍候…", flush=True)
