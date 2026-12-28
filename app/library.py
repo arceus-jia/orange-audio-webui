@@ -51,3 +51,40 @@ def available(key, settings):
     return (key in MODELS and key not in settings.get('disabled', [])
             and (not key.startswith('ace-') or settings.get('aceTerms') is True)
             and inspect_model(key)['state'] == 'ready')
+
+
+six_stem_lock = threading.Lock()
+
+
+def install_six_stem():
+    """Install the optional checkpoint on an explicit local request."""
+    from http.client import HTTPException
+    from tempfile import NamedTemporaryFile
+    from urllib.request import urlopen
+
+    name, = MODELS['roformer']['files']
+    size, expected = FILES[name]
+    target = ROOT / 'models' / name
+    with six_stem_lock:
+        if inspect_model('roformer', verify=True)['state'] == 'ready':
+            return
+        target.parent.mkdir(parents=True, exist_ok=True)
+        for url in MODELS['roformer']['sources']:
+            with NamedTemporaryFile(dir=target.parent, suffix='.partial', delete=False) as stream:
+                part = Path(stream.name)
+            try:
+                digest = hashlib.sha256()
+                with urlopen(url, timeout=15) as response, part.open('wb') as out:
+                    while buf := response.read(1024 * 1024):
+                        if out.tell() + len(buf) > size:
+                            break
+                        out.write(buf)
+                        digest.update(buf)
+                if part.stat().st_size == size and digest.hexdigest() == expected:
+                    part.replace(target)
+                    return
+            except (OSError, HTTPException):
+                continue
+            finally:
+                part.unlink(missing_ok=True)
+    raise OSError('Six-stem model download failed')

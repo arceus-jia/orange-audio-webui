@@ -173,7 +173,7 @@
       "version": "1.1"
     },
     "moss": {
-      "archive": null,
+      "archive": "MOSS-Transcribe-Q8.zip",
       "vram": 4,
       "files": [
         "moss/moss-transcribe-diarize-q8_0.gguf"
@@ -181,7 +181,7 @@
       "version": "1.2"
     },
     "bandit": {
-      "archive": null,
+      "archive": "Bandit-v2-Multi.zip",
       "vram": 4,
       "files": [
         "bandit/checkpoint-multi.ckpt"
@@ -189,6 +189,10 @@
       "version": "1.2"
     },
     "roformer": {
+      "sources": [
+        "https://hf-mirror.com/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true",
+        "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true"
+      ],
       "archive": null,
       "vram": 6,
       "files": [

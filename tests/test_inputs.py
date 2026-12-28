@@ -18,10 +18,11 @@ class TestInputs(unittest.TestCase):
     def test_preferences(self):
         saved = dict(edit='f5-ja', speak='f5', tts='dots')
         actual = preferences(dict(selected=saved, wait=800, auto=False, idle=0, text='private'))
-        self.assertEqual(actual, dict(disabled=[], aceTerms=False, language="zh", remember=True, idle=0, selected={'edit':'f5-ja'}))
+        self.assertEqual(actual, dict(disabled=[], autoUpdates=True, aceTerms=False, language="zh", remember=True, idle=0, selected={'edit':'f5-ja'}))
         defaults = preferences(dict(remember=False, selected=saved, idle=-5, wait=999))
         self.assertEqual((defaults['selected'], defaults['idle']), ({}, 10))
 
+        self.assertFalse(preferences({"autoUpdates": False})["autoUpdates"])
         legacy = preferences(dict(auto=True, wait=0, language="en"))
         self.assertEqual(legacy, preferences(dict(language="en")))
 

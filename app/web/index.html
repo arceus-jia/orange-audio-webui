@@ -33,6 +33,10 @@
           <span>记住上次选择的模型<small>每个工具单独记忆。</small></span>
           <input id="remember-model" type="checkbox" role="switch" />
         </label>
+        <label class="setting" for="auto-updates">
+          <span><span>自动检查 Windows 整合包更新</span><small>每天从 GitHub 查询一次版本。仅提示，不会自动下载安装。</small></span>
+          <input id="auto-updates" type="checkbox" role="switch" />
+        </label>
         <label class="setting" for="idle">
           <span>空闲后释放显存</span>
           <select id="idle">
@@ -91,13 +95,18 @@
             </div>
           </div>
           <section class="card guide-links">
-            <h2>下载与更新</h2>
+            <div class="update-heading">
+              <h2>下载与更新</h2>
+              <button type="button" class="secondary" id="check-updates">检查更新</button>
+            </div>
+            <p class="hint" id="update-state" role="status"></p>
+            <ul id="update-notes" hidden></ul>
             <div>
               <a class="secondary" href="https://pan.baidu.com/s/1o7-fcb750WaOmq2PRvFwfw?pwd=k9j2" target="_blank" rel="noopener noreferrer">百度网盘 ↗</a>
               <a class="secondary" href="https://pan.quark.cn/s/c7f9f330d854" target="_blank" rel="noopener noreferrer">夸克网盘 ↗</a>
               <a class="secondary" href="https://github.com/arceus-jia/orange-audio-webui" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
             </div>
-            <p class="hint"><strong>查看更新</strong>　打开上方网盘分享链接，查看「00_下载说明.txt」和文件名中的版本号。之前转存的副本可能已经过时。</p>
+            <p class="hint"><strong>手动查看</strong>　打开上方网盘分享链接，对照「00_下载说明.txt」和文件名中的版本号。之前转存的副本可能已经过时。</p>
           </section>
           <div class="card guide-sections">
             <details class="guide-upgrade" open>
@@ -121,11 +130,12 @@
               <summary>如何下载和安装模型</summary>
               <ol>
                 <li>打开「模型管理」，按工具找到需要的模型。「已启用」可以直接用，「已停用」打开开关即可。</li>
-                <li>如果显示「未安装」，打开上方任一网盘，到「03_模型」按名称下载对应的 ZIP。若模型要求更高的工作台版本，请先升级工作台。</li>
+                <li>如果显示「未安装」并列有 ZIP 文件名，打开上方任一网盘，到「03_模型」按名称下载对应的 ZIP。若模型要求更高的工作台版本，请先升级工作台。</li>
                 <li>把模型 ZIP 放到「启动.bat」旁边，右键选择「解压到当前文件夹」，允许合并 models 和 licenses 文件夹。</li>
                 <li>回到「模型管理」，点「重新扫描」。看到「已启用」就可以使用了。</li>
               </ol>
               <p class="hint">扫描不到模型？「打开模型目录」会进入 models，请先返回上一层再解压，避免出现 models/models。</p>
+              <p class="hint"><strong>歌曲六轨</strong>　<span>在「声音分离」点「下载并安装歌曲六轨」。也可以手动下载。</span>　<span id="six-stem"><a href="https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true" target="_blank" rel="noopener noreferrer">从上游下载 GGUF ↗</a> · <a href="https://hf-mirror.com/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true" target="_blank" rel="noopener noreferrer">国内镜像 ↗</a></span>　<span>请先核对使用授权。任选一个来源，原文件放进 models/roformer 文件夹，无需解压。重新扫描后点「校验」。</span></p>
               <button class="secondary manage" type="button">模型管理</button>
             </details>
             <details class="guide-list">
@@ -156,6 +166,12 @@
             <p>使用音乐模型前请阅读并同意协议及可接受使用政策。请仅使用有权使用的歌词，避免冒充他人。</p>
             <button type="button" class="secondary" id="accept">我已阅读并同意</button>
           </div>
+        </section>
+        <section id="six-offer" class="card" hidden>
+          <strong>歌曲六轨 · BS-RoFormer SW</strong>
+          <p class="hint">约 188 MB。请先核对使用授权。点击后从国内镜像或上游下载并校验，只需安装一次。</p>
+          <button type="button" class="secondary install-six">下载并安装歌曲六轨</button>
+          <span class="hint six-status" role="status"></span>
         </section>
         <section id="no-model" class="card" hidden>
           <h2>当前工具没有可用模型</h2>
@@ -297,5 +313,6 @@
     <script src="/score.js" defer></script>
     <script src="/transcript.js" defer></script>
     <script src="/main.js" defer></script>
+    <script src="/updates.js" defer></script>
   </body>
 </html>

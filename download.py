@@ -88,8 +88,8 @@ def main():
             size = sum(FILES[f][0] for f in model["files"]) / 1e9
             print(f"{key:20} {size:5.2f} GB  {model['archive'] or 'source install'}")
         return
-    presets = {"lite": ["qwen-0.6B-custom", "qwen-0.6B", "seed-v1", "f5", "ace-q4", "sheetsage2"],
-               "full": [m for m in MODELS if m not in ("ace-q4", "moss", "bandit", "roformer")], "all": list(MODELS)}
+    presets = {"lite": ["qwen-0.6B-custom", "qwen-0.6B", "seed-v1", "f5", "ace-q4", "sheetsage2", "moss", "bandit"],
+               "full": [m for m in MODELS if m not in ("ace-q4", "roformer")], "all": list(MODELS)}
     selected = [key for name in args.models for key in presets.get(name, [name])]
     for key in selected:
         if key not in MODELS:

@@ -17,7 +17,8 @@ import webbrowser
 APP = Path(__file__).resolve().parent
 ROOT = APP.parent
 WEB = APP / "web"
-VERSION = "1.2 Preview"
+VERSION = "1.2"
+PORTABLE = (ROOT / "runtime/python/python.exe").is_file()
 sys.path.insert(0, str(APP))
 import worker
 import library
@@ -29,7 +30,7 @@ SCORES = {}
 ASSETS = {
     "avatar.jpg": "image/jpeg", "sample.mp3": "audio/mpeg", "style.css": "text/css",
     "basic_ref_zh.wav": "audio/wav", "basic_ref_en.wav": "audio/wav",
-    **{name + ".js": "text/javascript" for name in ("transcript", "abcjs", "score", "english", "main")},
+    **{name + ".js": "text/javascript" for name in ("transcript", "abcjs", "score", "english", "main", "updates")},
 }
 
 
@@ -49,9 +50,11 @@ def probe_gpu(job):
 def run_worker(job, params):
     (job / "params.json").write_text(json.dumps(params), encoding="utf-8")
     python = sys.executable
-    if params["model"].startswith("seed-"):
+    if not PORTABLE and params["model"].startswith("seed-"):
         python = str(ROOT / ".venv-seed" / ("Scripts/python.exe" if os.name == "nt" else "bin/python"))
     cmd = [python, "-IBu", "-X", "utf8", str(APP / "worker.py"), "--serve"]
+    if PORTABLE:
+        cmd.append("seed" if params["model"].startswith("seed-") else "tts")
     return GPU.run(job, params, cmd)
 
 
@@ -98,6 +101,7 @@ def preferences(data):
     disabled = data.get("disabled")
     return {
         "disabled": [k for k in worker.CATALOG if isinstance(disabled, list) and k in disabled],
+        "autoUpdates": data.get("autoUpdates") is not False,
         "aceTerms": data.get("aceTerms") is True,
         "language": "en" if data.get("language") == "en" else "zh",
         "idle": data.get("idle") if data.get("idle") in (0, 1, 5, 10, 30, 60) else 10,
@@ -115,7 +119,7 @@ class Page(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'sha256-BCpnf71gZdCsSCHDzyB1RsBbZ0qQdqseK6v+yJsgg30='; media-src 'self' blob:; connect-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'sha256-BCpnf71gZdCsSCHDzyB1RsBbZ0qQdqseK6v+yJsgg30='; media-src 'self' blob:; connect-src 'self' blob: https://api.github.com/repos/arceus-jia/orange-audio-webui/contents/windows-release.json; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'")
         for key, value in headers.items():
             self.send_header(key, str(value))
         try:
@@ -154,7 +158,7 @@ class Page(BaseHTTPRequestHandler):
         if not self.valid_host() or self.headers.get("Origin") not in (f"http://{host}", f"https://{host}"):
             return self.send_error(403)
         action = self.headers.get("X-Workbench")
-        if self.server.shared and action in ("folder", "settings"):
+        if self.server.shared and action in ("folder", "settings", "install-six-stem"):
             return self.send_error(403)
         if action == "cancel-score":
             if not self.music_access():
@@ -166,6 +170,12 @@ class Page(BaseHTTPRequestHandler):
                 except FileNotFoundError:
                     pass
             return self.send(json.dumps(bool(job)), "application/json")
+        if action == "install-six-stem":
+            try:
+                library.install_six_stem()
+            except OSError:
+                return self.send("false", "application/json")
+            return self.send("true", "application/json")
         if action == "inventory":
             return self.send(json.dumps(library.inventory()), "application/json")
         if action == "verify":
@@ -311,7 +321,8 @@ def main():
             saved = {}
         server.settings = preferences({} if args.listen else saved)
         GPU.set_idle(server.settings["idle"] * 60)
-        server.config = {"gpu": gpu, "models": worker.CATALOG, "shared": args.listen, "privateMusic": bool(key)}
+        server.config = {"gpu": gpu, "models": worker.CATALOG, "shared": args.listen, "privateMusic": bool(key),
+                         "windowsVersion": VERSION if PORTABLE else None}
         server.page = (WEB / "index.html").read_text(encoding="utf-8").replace("__VERSION__", VERSION)
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Orange Audio WebUI   {url}", flush=True)

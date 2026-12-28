@@ -14,7 +14,7 @@ const drafts = {},
   selected = {},
   working = {},
   tasks = {};
-let {models, gpu, settings, inventory, shared, privateMusic} = JSON.parse($("config").textContent);
+let {models, gpu, settings, inventory, shared, privateMusic, windowsVersion} = JSON.parse($("config").textContent);
 let musicKey = "";
 if (shared) {
   $("idle").closest("label").hidden = $("folder").hidden = true;
@@ -77,6 +77,7 @@ $("settings").onclick = () => {
   $("language").value = settings.language;
   $("remember-model").checked = settings.remember;
   $("idle").value = settings.idle;
+  $("auto-updates").checked = settings.autoUpdates;
   dialog.showModal();
 };
 $("cancel-settings").onclick = () => dialog.close();
@@ -86,8 +87,10 @@ $("settings-form").onsubmit = (event) => {
   settings.language = $("language").value;
   settings.remember = $("remember-model").checked;
   settings.idle = Number($("idle").value);
+  settings.autoUpdates = $("auto-updates").checked;
   dialog.close();
   saveSettings();
+  updates.refresh();
   if (changed) {
     translatePage();
     {
@@ -523,14 +526,16 @@ function modelDetails(id) {
   return [
     tr(m.group === "score" ? "自动扒谱" : groups[m.group][0]) + " · " + tr(m.name),
     tr(status) + " · " + info.size + " GB · " + tr("建议显存") + " " + info.vram + " GB" + (info.version ? " · v" + info.version + "+" : ""),
-    info.archive || tr("源码版") + " · python download.py " + id,
+    id === "roformer" ? "models/roformer/bs-roformer-sw-q8_0.gguf" : info.archive,
   ];
 }
 $("save-models").onclick = () => {
   const sections = Object.keys(models).map(id => {
     const m = models[id], [name, status, install] = modelDetails(id);
     const purpose = m.group === "score" ? "从歌曲提取旋律与和弦，导出 ABC 乐谱。" : m.meta;
-    return [name, tr(purpose), status, install].join("\r\n");
+    const lines = [name, tr(purpose), status, install];
+    if (id === "roformer") lines.push(...Array.from($("six-stem").querySelectorAll("a"), a => a.href));
+    return lines.join("\r\n");
   });
   const text = [document.title, ...sections].join("\r\n\r\n");
   const link = element("a");
@@ -548,6 +553,16 @@ function inventoryRow(id, manage) {
   detail.append(element("strong", "", name),
     element("small", info.state === "broken" || low ? "warning" : "", status),
     element("small", "", install));
+  if (manage && id === "roformer" && info.state !== "ready") {
+    const link = $("six-stem").cloneNode(true);
+    link.removeAttribute("id");
+    detail.append(link);
+    if (!shared) {
+      const start = element("button", "secondary install-six", "下载并安装歌曲六轨");
+      detail.append(element("small", "", "约 188 MB。请先核对使用授权。点击后从国内镜像或上游下载并校验，只需安装一次。"),
+                    start, element("small", "six-status"));
+    }
+  }
   row.append(detail);
   if (manage && info.state === "ready") {
     const verify = element("button", "secondary", "校验");
@@ -569,9 +584,33 @@ function inventoryRow(id, manage) {
   }
   return row;
 }
+let sixPending = false;
+function showSixStatus(text) {
+  document.querySelectorAll(".install-six").forEach(b => b.disabled = sixPending);
+  document.querySelectorAll(".six-status").forEach(el => el.textContent = tr(text));
+}
+document.addEventListener("click", async event => {
+  if (!event.target.matches(".install-six") || shared || sixPending) return;
+  sixPending = true;
+  showSixStatus("正在下载并校验，可继续使用其他工具。");
+  let message = "";
+  try {
+    if (!await control("install-six-stem")) throw Error();
+    inventory = await control("inventory");
+    if (inventory.roformer.state !== "ready") throw Error();
+    if (group === "separate" && !working.separate) selected.separate = "roformer";
+    refreshModels();
+  } catch {
+    message = "安装未完成。可重试，或在模型管理中手动下载。";
+  } finally {
+    sixPending = false;
+    showSixStatus(message);
+  }
+});
 function refreshModels() {
   $("inventory").replaceChildren(...Object.keys(models).map(id => inventoryRow(id, true)));
   selectGroup(group);
+  if (sixPending) showSixStatus("正在下载并校验，可继续使用其他工具。");
 }
 async function scan(id) {
   const message = $("scan-info");
@@ -655,6 +694,7 @@ function selectGroup(next) {
   const missing = !$("model").value;
   const consent = next === "music" && !missing && !settings.aceTerms;
   $("music-credit").hidden = next !== "music";
+  $("six-offer").hidden = shared || next !== "separate" || inventory.roformer.state === "ready";
   $("consent").hidden = !consent;
   $("no-model").hidden = !missing;
   $("workspace").hidden = $("example").hidden = missing || consent;

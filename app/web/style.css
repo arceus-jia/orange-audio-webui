@@ -980,3 +980,20 @@ nav .manage { margin: 15px 8px 0; }
   .track a { padding: 10px 0 10px 8px; }
   .track { gap: 0; padding: 0 0 10px; }
 }
+.guide-links .update-heading { justify-content: space-between; align-items: center; margin: 0; }
+#update-state:empty { display: none; }
+#update-notes { padding-left: 1.5em; font-size: 14px; line-height: 1.5; }
+.guide-models .hint a, .model-row .details a { color: var(--accent); font-size: 13px; }
+nav .update-available { position: relative; }
+nav .update-available::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--orange);
+  position: absolute;
+  top: 6px;
+  right: 5px;
+}
+#six-offer { margin-bottom: 16px; padding: 16px; }
+.install-six { display: block; margin-top: 8px; }

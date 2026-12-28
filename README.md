@@ -1,24 +1,24 @@
-# Orange Audio WebUI 1.2 Preview
+# Orange Audio WebUI 1.2
 
 在浏览器里配音、改词、换声、转录、分离音轨和创作音乐。模型在自己的 NVIDIA 显卡上运行，界面支持中文和英文。只下载要用的模型，切换标签页不会触发加载。
 
 **Windows 10 / 11 想解压即用？** [百度网盘](https://pan.baidu.com/s/1o7-fcb750WaOmq2PRvFwfw?pwd=k9j2) · [夸克网盘](https://pan.quark.cn/s/c7f9f330d854)
 
-Windows 整合包和 GitHub 源码分开发布。工作台只显示当前运行的版本。查看最新整合包和补丁时，请打开上方的网盘原分享链接，核对文件名中的版本号和 `00_下载说明.txt`。之前转存的副本可能已经过时。
+Windows 整合包和 GitHub 源码分开发布。到「关于与教程」点「检查更新」，或直接打开上方网盘原分享链接查看 `00_下载说明.txt`。Windows 整合包默认每天在后台查询一次 GitHub 上的 `windows-release.json`，可在设置里关闭。查询只读取版本信息，不发送音频或台词，不自动下载或安装。断网时可以继续使用已安装的模型。源码版支持手动查看整合包版本。
 
-第一次用推荐轻量版。在「02_整合包」里选 `lite` 或 `full`，只下载对应版本。单个 ZIP 直接解压，分卷请全部下载到同一文件夹，用 7-Zip 解压 `.zip.001`。双击 `启动.bat`。详细步骤见网盘里的 `00_下载说明.txt`。
+第一次用推荐轻量版。在「02_整合包」里选 `lite` 或 `full`，只下载对应版本。单个 ZIP 直接解压，分卷请全部下载到同一文件夹，用 7-Zip 解压 `.zip.001`。双击 `启动.bat`。
 
-各版预装模型可能不同，请以所选版本的说明为准。下表以 v1.1 为例。
+| 1.2 版本 | 预装模型 |
+| --- | --- |
+| Lite 轻量版 | 千问 0.6B 配音和克隆、F5 中英、Seed-VC v1、ACE Q4、自动扒谱、MOSS 语音转文字、影视三轨 |
+| Full 完整版 | 千问两档配音和克隆、F5 中英及日语、Seed-VC v1 和 v2、ACE Q8、自动扒谱、MOSS 语音转文字、影视三轨。Q4 可另下 |
+| Core 纯净版 | 仅程序和运行环境，模型自选 |
 
-| v1.1 下载选项 | 下载量 | 已包含的模型 |
-| --- | ---: | --- |
-| 轻量版 Lite | 18.12 GB | 千问 0.6B 配音和克隆、F5 中英、Seed-VC v1、ACE Q4、自动扒谱 |
-| 完整版 Full | 30.14 GB | 全部 8 个语音模型、ACE Q8、自动扒谱。Q4 可另下 |
-| 纯净版 Core | 3.65 GB，1 个 ZIP | 仅程序和运行环境，模型自选 |
+歌曲六轨权重单独获取。使用本地工作台时，在「声音分离」点「下载并安装歌曲六轨」，程序会尝试国内镜像和上游，校验通过后自动安装。也可以打开「模型管理」，选择上游或国内镜像手动下载 `bs-roformer-sw-q8_0.gguf`，放入 `models/roformer/` 后重新扫描并校验。使用前请查看[模型许可说明](NOTICE.md)。
 
 ### 如何给 Windows 整合包添加模型
 
-1. 在「模型管理」里找到要用的模型。已启用的可以直接用，已停用的打开开关即可。未安装的记下 ZIP 文件名。
+1. 在「模型管理」里找到要用的模型。已启用的可以直接用，已停用的打开开关即可。按 ZIP 安装的模型请记下文件名。
 2. 打开上方任一网盘，在 `03_模型` 下载同名 ZIP。若模型要求更高的工作台版本，先按下方说明升级。
 3. 把模型 ZIP 放到 `启动.bat` 旁边，右键选择「解压到当前文件夹」，允许合并 `models` 和 `licenses` 文件夹。
 4. 回到「模型管理」点「重新扫描」，看到「已启用」即可使用。
@@ -108,7 +108,7 @@ python download.py bandit roformer
 
 ### 语音转文字与克隆逐字稿
 
-开源版可选装 [MOSS-Transcribe-Diarize](https://github.com/OpenMOSS/MOSS-Transcribe-Diarize)。Orange Audio WebUI v1.1 整合包及 `lite`、`full` 下载预设未包含 MOSS。如果安装时用过 `--skip-music`，请先按第 1 步补装完整推理库。
+开源版可选装 [MOSS-Transcribe-Diarize](https://github.com/OpenMOSS/MOSS-Transcribe-Diarize)。1.2 的 Lite、Full 整合包和相应下载预设均包含 MOSS。如果安装时用过 `--skip-music`，请先按第 1 步补装完整推理库。
 
 ```sh
 python download.py moss

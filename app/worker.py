@@ -69,7 +69,8 @@ def validate(form):
 def decode(job, field):
     key, limit = field["key"], field["maxSeconds"]
     wav = job / (key + ".wav")
-    ffmpeg = shutil.which("ffmpeg")
+    bundled = ROOT / "runtime/ffmpeg.exe"
+    ffmpeg = str(bundled) if bundled.exists() else shutil.which("ffmpeg")
     if not ffmpeg:
         from imageio_ffmpeg import get_ffmpeg_exe
         ffmpeg = get_ffmpeg_exe()
@@ -187,6 +188,9 @@ if __name__ == "__main__":
         OMP_NUM_THREADS="4", TOKENIZERS_PARALLELISM="false",
     )
     if sys.argv[1] == "--serve":
+        if sys.argv[2:] in (["seed"], ["tts"]):
+            sys.path.insert(0, str(ROOT / "runtime" / sys.argv[2]))
+            os.environ["PATH"] = str(ROOT / "runtime") + os.pathsep + os.environ.get("PATH", "")
         sys.path.insert(0, str(APP))
         from resident import serve
         serve(execute, ROOT / "last-job.log")
