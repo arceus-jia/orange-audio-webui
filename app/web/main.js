@@ -1,6 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const groups = {
+  asr: ["语音转文字", "转录录音，校对说话人和文字，导出文稿或字幕。", "开始转录"],
   music: ["音乐创作", "从文字开始，或跟随参考歌曲的旋律重新编曲。", "生成音乐"],
   speak: ["文字生成", "输入台词，选择预设音色直接朗读，无需上传录音。", "生成语音"],
   edit: ["局部改词", "在已有对白中替换台词，保留角色的声音和上下文。", "生成改词音频"],
@@ -44,6 +45,7 @@ let
   waveVersion = 0;
 const player = $("result");
 const score = createScore();
+const transcript = createTranscript();
 function restoreModels() {
   if (settings.remember) {
     for (const [key, id] of Object.entries(settings.selected || {})) {
@@ -438,6 +440,11 @@ function field(f, previous) {
       const file = input.files[0];
       const old = audioFiles[f.key];
       if (old?.file !== file) {
+        if (group === "tts" && old) transcript.clearReference(old);
+        if (group === "asr" && old) {
+          delete tasks.asr;
+          renderResult();
+        }
         audio.removeAttribute("src");
         audio.load();
         if (old) URL.revokeObjectURL(old.url);
@@ -462,7 +469,7 @@ function field(f, previous) {
     drop.ondrop = (e) => {
       e.preventDefault();
       drop.classList.remove("over");
-      if (e.dataTransfer.files[0]) {
+      if (!input.disabled && e.dataTransfer.files[0]) {
         assignFile(input, e.dataTransfer.files[0]);
       }
     };
@@ -492,6 +499,12 @@ function field(f, previous) {
     input.value = previous ?? f.default;
     box.append(input);
   }
+  if (f.key === "ref_text") {
+    const row = element("div", "transcript-actions");
+    box.prepend(row);
+    row.append(label);
+    transcript.mount(row);
+  }
   if (f.hint) box.append(element("p", "hint", f.hint));
   return box;
 }
@@ -506,8 +519,8 @@ function inventoryRow(id, manage) {
   const status = info.state === "missing" ? "未安装" : info.state === "broken" ? "文件不完整" : enabled(id) ? "已启用" : "已停用";
   const low = gpu.memory && gpu.memory < info.vram;
   detail.append(element("small", info.state === "broken" || low ? "warning" : "",
-    tr(status) + " · " + info.size + " GB · " + tr("建议显存") + " " + info.vram + " GB · v" + info.version + "+"));
-  detail.append(element("small", "", info.archive));
+    tr(status) + " · " + info.size + " GB · " + tr("建议显存") + " " + info.vram + " GB" + (info.version ? " · v" + info.version + "+" : "")));
+  detail.append(element("small", "", info.archive || "python download.py " + id));
   row.append(detail);
   if (manage && info.state === "ready") {
     const verify = element("button", "secondary", "校验");
@@ -598,6 +611,12 @@ function selectGroup(next) {
   for (const link of document.querySelectorAll("nav a"))
     link.setAttribute("aria-current", String(link.hash === "#" + next));
   $("clone-link").hidden = next !== "voice";
+  const speech = next === "asr";
+  $("workspace").classList.toggle("asr", speech);
+  $("audio-scope").hidden = $("advanced").hidden = speech;
+  $("form-heading").textContent = tr(speech ? "转录设置" : "生成设置");
+  $("result-heading").textContent = tr(speech ? "转录结果" : "试听结果");
+  $("example").disabled = speech && !!working.asr;
   $("title").textContent = tr(groups[next][0]);
   $("subtitle").textContent = tr(groups[next][1]);
   $("model").replaceChildren();
@@ -625,7 +644,7 @@ function currentTask() {
   return group === "music" && working.score ? tasks.score : tasks[group];
 }
 function paintModel() {
-  const task = currentTask();
+  const task = group === "tts" && working.reference ? tasks.reference : currentTask();
   const active = task && ["loading", "running"].includes(task.state);
   const ready = resident.model === model && resident.state === "ready";
   let label = score.needsSong() ? tr("上传歌曲后开始扒谱，首次加载可能较慢。") : tr("提交任务后加载，首次加载可能较慢。");
@@ -668,6 +687,7 @@ const release = $("release");
 let releasing = false, noteTimer;
 function updateRelease() {
   paintModel();
+  transcript.refreshButton();
   release.disabled = ["loading", "running"].includes(resident.state) || releasing || Object.values(working).some(Boolean) || Boolean(gpu.error);
 }
 release.onclick = async () => {
@@ -714,7 +734,7 @@ function renderResult() {
   }[state];
   $("status").textContent = progress;
   if (scoreTask) score.progress(progress, state);
-  $("generate").disabled = Boolean(!model || working[group] || gpu.error || score.blocked());
+  $("generate").disabled = Boolean(!model || working[group] || (group === "tts" && working.reference) || gpu.error || score.blocked());
   $("generate").textContent = working[group] ? progress + "…" : tr(groups[group][2]);
   const title =
     state === "done"
@@ -728,23 +748,25 @@ function renderResult() {
           idle: tr("等待生成"),
         }[state];
   $("result-title").textContent = title;
-  const rate = state === "done" ? (t.sample_rate / 1000).toFixed(2).replace(/\.?0+$/, "") + " kHz" : "";
+  const rate = t?.sample_rate ? (t.sample_rate / 1000).toFixed(2).replace(/\.?0+$/, "") + " kHz" : "";
   $("result-note").textContent = {
     queued: tr("任务将依序使用 GPU。"),
     preparing: tr("正在校验素材和参数。"),
     loading: tr("首次加载或切换模型可能较慢，请稍候。"),
     running: tr(scoreTask ? (transcribing ? "正在分析旋律与和弦…" : "正在根据描述写谱。") : "已加载模型，正在生成音频。"),
-    done: t
+    done: t?.url
       ? `WAV · ${rate} · ${t.duration} ${tr("秒")}${t.elapsed != null ? " · " + tr("耗时") + " " + t.elapsed + " " + tr("秒") : ""}`
       : "",
     error: message(t?.error) || tr("请重试。"),
     idle: tr(shared ? "生成后可以试听，请在关闭页面前下载 WAV。" : "生成后可在这里试听，WAV 会自动保存在 output 文件夹。"),
   }[state];
+  if (group === "asr" && model) transcript.render(t, state);
+  else $("transcript").hidden = true;
   if (t?.reused) $("result-note").append(" · " + tr("已复用模型"));
   if (t?.seed != null) $("result-note").append(" · Seed " + t.seed);
-  if (state === "done") $("result-note").append(" · " +
+  if (state === "done" && t.url) $("result-note").append(" · " +
     (shared ? tr("关闭页面前请下载 WAV") : tr("已保存至") + " output/" + t.filename));
-  const url = state === "done" ? t.url : "";
+  const url = t?.url || "";
   if (player.dataset.url !== url) {
     player.pause();
     player.removeAttribute("src");
@@ -785,7 +807,7 @@ async function submit(task, body, headers = {}) {
 $("form").onsubmit = async (e) => {
   e.preventDefault();
   const g = group, m = model;
-  if (!m || working[g] || gpu.error) return;
+  if (!m || $("generate").disabled) return;
   clip?.stop();
   const body = new FormData(e.currentTarget);
   body.set("model", m);
@@ -801,6 +823,10 @@ $("form").onsubmit = async (e) => {
     try {
       const res = await submit(tasks[g], body);
       if (!res.ok) throw Error(await res.text());
+      if (g === "asr") {
+        tasks[g] = {state: "done", model: m, filename: body.get("source").name, ...await res.json()};
+        return;
+      }
       const seed = res.headers.get("X-Seed");
       tasks[g] = {
         state: "done", model: m, url: URL.createObjectURL(await res.blob()),
@@ -825,7 +851,8 @@ $("example").onclick = async () => {
   btn.disabled = true;
   try {
     for (const f of models[m].fields.filter((f) => f.type === "audio")) {
-      const lang = f.key === "reference" && group === "voice" ? "en" : "zh";
+      const englishClip = group === "asr" && settings.language === "en";
+      const lang = englishClip || (f.key === "reference" && group === "voice") ? "en" : "zh";
       const r = await fetch("/basic_ref_" + lang + ".wav");
       if (!r.ok) throw Error(tr("示例素材暂不可用。"));
       const file = new File([await r.blob()], tr("示例对白-") + lang + ".wav", { type: "audio/wav" });

@@ -48,4 +48,5 @@ class InstallTest(unittest.TestCase):
                 paths = [c.args[0] for c in install.call_args_list]
                 self.assertEqual(len(paths), len(set(paths)))
                 self.assertIn(download.MODELS["sheetsage2"]["files"][0], paths)
+                self.assertNotIn(download.MODELS["moss"]["files"][0], paths)
                 self.assertNotIn(download.MODELS[unwanted]["files"][0], paths)

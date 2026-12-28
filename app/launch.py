@@ -1,4 +1,4 @@
-"""Local web page. A form submission returns its WAV in the same request."""
+"""Local web page. Each form submission returns its audio, transcript or score directly."""
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -25,7 +25,7 @@ from resident import ModelWorker
 GPU = ModelWorker()
 QUEUE = threading.Lock()
 SCORES = {}
-ASSETS = {"abcjs.js": "text/javascript", "score.js": "text/javascript", "english.js": "text/javascript", "main.js": "text/javascript", "style.css": "text/css", "basic_ref_zh.wav": "audio/wav",
+ASSETS = {"transcript.js": "text/javascript", "abcjs.js": "text/javascript", "score.js": "text/javascript", "english.js": "text/javascript", "main.js": "text/javascript", "style.css": "text/css", "basic_ref_zh.wav": "audio/wav",
           "basic_ref_en.wav": "audio/wav"}
 
 
@@ -247,7 +247,7 @@ class Page(BaseHTTPRequestHandler):
                         SCORES.pop(uid, None)
                 if "error" in result:
                     return self.send(result["error"] + " 可查看 last-job.log。", status=422)
-                if "abc" in result:
+                if "abc" in result or "segments" in result:
                     return self.send(json.dumps(result, ensure_ascii=False), "application/json")
                 filename = time.strftime("Orange_Audio_WebUI_%Y%m%d_%H%M%S_") + job.name[3:] + ".wav"
                 path = job / "render.wav"

@@ -877,3 +877,34 @@ aside > .manage { margin: 20px 8px 0; }
   #notation { height: 24vh; }
   .score-actions .secondary { padding: 7px 9px; }
 }
+
+/* Transcript editor and the optional Qwen reference transcript. */
+@media (min-width: 821px) {
+  .workspace.asr { grid-template-columns: minmax(295px, .85fr) minmax(0, 1.35fr); }
+}
+.transcript-actions, .segment {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.transcript-actions { margin-bottom: 9px; }
+.transcript-actions label { margin: 0; font-size: 14px; }
+.transcript-actions .label { margin-right: auto; }
+.transcript-actions .hint { flex-basis: 100%; }
+.transcript-actions .secondary, .segment .secondary { font-size: 13px; padding: 7px 10px; }
+.transcript-actions input { accent-color: var(--green); vertical-align: middle; }
+#segments { max-height: 49vh; overflow-y: auto; padding: 0 3px; }
+.segment { padding: 13px 0; border-top: 1px solid var(--line); }
+.segment .secondary { color: var(--green); font-variant-numeric: tabular-nums; }
+.segment input {
+  flex: 1;
+  min-width: 55px;
+  max-width: 140px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.segment textarea { min-height: 56px; }

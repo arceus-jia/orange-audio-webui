@@ -43,6 +43,17 @@ class SharedTest(unittest.TestCase):
         for action in ("folder", "settings", "cancel-score"):
             self.assertEqual(self.post({"X-Workbench": action}), 403)
 
+    def test_transcript_is_returned_without_music_key_or_wav(self):
+        headers = {"Content-Type": "multipart/form-data"}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(launch, "ROOT", Path(tmp)), \
+             patch.object(launch, "read_form", return_value={"model": "moss"}), \
+             patch.object(launch.library, "inspect_model", return_value={"state": "ready"}), \
+             patch.object(launch, "generate", return_value={"segments": [{"text": "你好"}]}):
+            (Path(tmp) / "cache").mkdir()
+            self.assertEqual(self.post(headers), 200)
+            self.assertEqual(self.post({"X-Workbench": "status"}), 200)
+            self.assertFalse(list((Path(tmp) / "cache").iterdir()))
+
     def test_private_music_and_temporary_results(self):
         def generate(job, fields):
             (job / "render.wav").write_bytes(b"example")

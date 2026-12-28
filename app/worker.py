@@ -49,6 +49,8 @@ def validate(form):
         elif v not in {k for k, _ in f["options"]}:
             raise InputError(f'{f["label"]}的选项无效。')
         params[key] = v
+    if model == "moss" and form.get("purpose") == "reference":
+        params["reference"] = True
     if model.startswith("ace-"):
         mode = form.get("music_mode", "free")
         if mode == "score":
@@ -71,11 +73,12 @@ def decode(job, field):
     if not ffmpeg:
         from imageio_ffmpeg import get_ffmpeg_exe
         ffmpeg = get_ffmpeg_exe()
+    rate = str(field.get("sampleRate", 48000))
     result = subprocess.run(
         [ffmpeg, "-nostdin", "-v", "error", "-protocol_whitelist", "file",
          "-format_whitelist", "wav,mp3,mov,flac,ogg,aac,aiff,matroska,webm",
          "-i", str(job / (key + ".input")), "-map", "0:a:0", "-t", str(limit + 0.1),
-         "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", str(wav)],
+         "-ac", "1", "-ar", rate, "-c:a", "pcm_s16le", str(wav)],
         timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     if result.returncode:
@@ -91,6 +94,8 @@ def prepare(job, params):
     for f in CATALOG[params["model"]]["fields"]:
         if f["type"] != "audio":
             continue
+        if params["model"] == "moss" and params.get("reference"):
+            f = dict(f, maxSeconds=25)
         duration = decode(job, f)
         if params["model"] == "sheetsage2":
             if duration < 5:
@@ -116,17 +121,22 @@ def check_gpu():
 def execute(job):
     params = json.loads((job / "params.json").read_text(encoding="utf-8"))
     model = params["model"]
-    if model == "sheetsage2" or model.startswith("ace-"):
-        from music import load_music
-        music = load_music(model)
+    if model in ("moss", "sheetsage2") or model.startswith("ace-"):
+        from audio_cpp import load_audio_model
+        engine = load_audio_model(model)
     else:
         from inference import load_model, run_f5, run_qwen, run_seed
         load_model(model)
     (job / "loaded").touch()
+    if model == "moss":
+        segments = engine.transcribe(job / "source.wav", speech=True)
+        if not segments:
+            return {"error": "未识别到语音，请换一段清晰的录音。"}
+        return {"segments": segments}
     if model == "sheetsage2":
-        return {"abc": music.transcribe(job / "source.wav"), "duration": params["duration_sec"]}
+        return {"abc": engine.transcribe(job / "source.wav"), "duration": params["duration_sec"]}
     if model.startswith("ace-"):
-        score = music.generate(job / "render.wav", params)
+        score = engine.generate(job / "render.wav", params)
         if params.get("compose"):
             return {"abc": score, "seed": params["seed"], "duration": params["duration_sec"]}
     else:

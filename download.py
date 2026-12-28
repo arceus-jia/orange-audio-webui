@@ -17,6 +17,7 @@ SOURCES = {
     "campplus": "https://huggingface.co/funasr/campplus/resolve/4fabf087b172c8d3c2e461a824025321bfab0240",
     "f5": "https://huggingface.co/SWivid/F5-TTS/resolve/84e5a410d9cead4de2f847e7c9369a6440bdfaca/F5TTS_v1_Base",
     "f5-ja": "https://huggingface.co/Jmica/F5TTS/resolve/6bed3f318d92e37b97164ece0e2f90153b09a4e5/JA_21999120",
+    "moss": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/MOSS-Transcribe-Diarize-GGUF",
     "hubert": "https://huggingface.co/facebook/hubert-large-ll60k/resolve/ff022d095678a2995f3c49bab18a96a9e553f782",
     "qwen-0.6B": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base/resolve/5d83992436eae1d760afd27aff78a71d676296fc",
     "qwen-0.6B-custom": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/resolve/85e237c12c027371202489a0ec509ded67b5e4b5",
@@ -83,10 +84,10 @@ def main():
     if not args.models:
         for key, model in MODELS.items():
             size = sum(FILES[f][0] for f in model["files"]) / 1e9
-            print(f"{key:20} {size:5.2f} GB  {model['archive']}")
+            print(f"{key:20} {size:5.2f} GB  {model['archive'] or 'source install'}")
         return
     presets = {"lite": ["qwen-0.6B-custom", "qwen-0.6B", "seed-v1", "f5", "ace-q4", "sheetsage2"],
-               "full": [m for m in MODELS if m != "ace-q4"], "all": list(MODELS)}
+               "full": [m for m in MODELS if m not in ("ace-q4", "moss")], "all": list(MODELS)}
     selected = [key for name in args.models for key in presets.get(name, [name])]
     for key in selected:
         if key not in MODELS:

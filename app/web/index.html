@@ -68,6 +68,7 @@
           <a href="#edit"><span class="icon">≋</span>局部改词</a>
           <a href="#voice"><span class="icon">⇌</span>音色转换</a>
           <a href="#tts"><span class="icon">◎</span>音色克隆</a>
+          <a href="#asr"><span class="icon">≡</span>语音转文字</a>
           <a href="#music"><span class="icon">♫</span>音乐创作</a>
         </nav>
         <button class="secondary manage" type="button">模型管理</button>
@@ -97,7 +98,7 @@
         </section>
         <div class="workspace" id="workspace">
           <form id="form" class="card">
-            <div class="card-head"><h2>生成设置</h2></div>
+            <div class="card-head"><h2 id="form-heading">生成设置</h2></div>
             <div class="form-body">
               <div id="music-mode" hidden>
                 <button type="button" id="free-mode" aria-pressed="true">自由生成</button>
@@ -147,18 +148,26 @@
               <button class="primary" id="generate" type="submit" disabled>生成音频</button>
             </div>
           </form>
-          <section class="card monitor" aria-label="试听结果">
+          <section class="card monitor" aria-labelledby="result-heading">
             <div class="card-head">
-              <h2>试听结果</h2>
+              <h2 id="result-heading">试听结果</h2>
               <span id="status" class="status">待生成</span>
             </div>
-            <div class="scope">
+            <div class="scope" id="audio-scope">
               <canvas id="wave" role="img" aria-label="生成音频波形"></canvas>
               <div class="axis"><span id="left-time">00:00</span><span id="right-time">--:--</span></div>
             </div>
             <div class="result-body">
               <h3 id="result-title">等待生成</h3>
               <p id="result-note" aria-live="polite">提交素材和参数后，在这里试听并另存 WAV。</p>
+              <div id="transcript" hidden>
+                <div class="transcript-actions">
+                  <button type="button" class="secondary" id="save-txt">导出 TXT</button>
+                  <button type="button" class="secondary" id="save-srt">导出 SRT</button>
+                  <label><input type="checkbox" id="include-speakers" />保留说话人</label>
+                </div>
+                <div id="segments"></div>
+              </div>
               <audio id="result" controls preload="metadata" hidden></audio
               ><a id="download" class="secondary" hidden>另存 WAV</a>
             </div>
@@ -216,6 +225,7 @@
     <script src="/english.js" defer></script>
     <script src="/abcjs.js" defer></script>
     <script src="/score.js" defer></script>
+    <script src="/transcript.js" defer></script>
     <script src="/main.js" defer></script>
   </body>
 </html>

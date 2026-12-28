@@ -171,6 +171,14 @@
         "sheetsage2/sheetsage2-orig.gguf"
       ],
       "version": "1.1"
+    },
+    "moss": {
+      "archive": null,
+      "vram": 4,
+      "files": [
+        "moss/moss-transcribe-diarize-q8_0.gguf"
+      ],
+      "version": null
     }
   },
   "files": {
@@ -489,6 +497,10 @@
     "sheetsage2/sheetsage2-orig.gguf": [
       2708224256,
       "d858bfdf5ac7be16261ac6ee38754d6fca502149131b44a5262b4039fb72876e"
+    ],
+    "moss/moss-transcribe-diarize-q8_0.gguf": [
+      1132110560,
+      "93eea5865615e270b827752945f2dfd0f522ed673f4f551675e9013170173679"
     ]
   }
 }

@@ -981,5 +981,21 @@
         "maxSeconds": 240
       }
     ]
+  },
+  "moss": {
+    "name": "MOSS-Transcribe-Diarize · Q8",
+    "group": "asr",
+    "meta": "自动识别语言 · 区分说话人",
+    "intro": "选择清晰的录音。多人同时说话时，请核对分句和说话人。",
+    "fields": [
+      {
+        "key": "source",
+        "type": "audio",
+        "label": "待转录音频",
+        "sampleRate": 16000,
+        "maxSeconds": 600,
+        "hint": "最长 10 分钟，文件小于 48 MB。支持 WAV、MP3、M4A、FLAC 等格式。"
+      }
+    ]
   }
 }

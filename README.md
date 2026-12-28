@@ -1,6 +1,6 @@
 # Orange Audio WebUI
 
-在浏览器里配音、改词、换声和创作音乐。模型在自己的 NVIDIA 显卡上运行，界面支持中文和英文。只下载要用的模型，切换标签页不会触发加载。
+在浏览器里配音、改词、换声、转录和创作音乐。模型在自己的 NVIDIA 显卡上运行，界面支持中文和英文。只下载要用的模型，切换标签页不会触发加载。
 
 **Windows 10 / 11 想解压即用？** [下载 1.1 整合包、模型库和图文说明（百度网盘）](https://pan.baidu.com/s/1JKGtKIhpmH-XbNJEsCALHg?pwd=r6f3) · 提取码 `r6f3`
 
@@ -26,7 +26,7 @@ cd orange-audio-webui
 uv run --no-project --python 3.11 install.py
 ```
 
-安装脚本会准备两个独立的虚拟环境，避免不同模型依赖的 Transformers 版本冲突。它还会从 [audio.cpp v0.9.9](https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.9) 下载音乐推理库并校验。只做语音可在命令末尾加 `--skip-music`，以后重新运行完整命令即可补装。模型权重单独安装。
+安装脚本会准备两个独立的虚拟环境，避免不同模型依赖的 Transformers 版本冲突。它还会从 [audio.cpp v0.9.9](https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.9) 下载音乐和 MOSS 共用的推理库并校验。无需音乐和语音转文字时，可在命令末尾加 `--skip-music`，以后重新运行完整命令即可补装。模型权重单独安装。
 
 ### 2. 下载一个模型，生成第一句话
 
@@ -59,6 +59,7 @@ uv run --no-project --python 3.11 install.py
 | 局部改词，试听后拖动选区 | `f5` 中英 / `f5-ja` 日语 | 4 GB |
 | 音色转换，保留原台词 | `seed-v1` / `seed-v2` | 4 / 6 GB |
 | 音乐创作，选择一种量化版本即可 | `ace-q4` / `ace-q8` | 8 / 12 GB |
+| 语音转文字、克隆参考音频逐字稿 | `moss` | 4 GB 起，长录音建议更多 |
 | 从歌曲自动扒谱 | `sheetsage2` | 10 GB |
 
 显存需求随音频时长和其他程序变化。日语 F5 首次下载需要临时保存约 5.4 GB 的原始检查点，导出推理权重后自动清理。
@@ -70,9 +71,22 @@ python download.py f5 seed-v1 qwen-0.6B
 
 已有网盘「03_模型」的 ZIP 也可以直接用。将 ZIP **解压到含有 install.py 的项目根目录**，允许合并目录。在网页点击「模型管理 → 重新扫描」。例如最终路径应为 `models/ace/ace-music-v1-flash-q4_0.gguf`，避免多套一层 `models`。更新已加载的权重时请先关闭工作台。
 
+### 语音转文字与克隆逐字稿
+
+开源版可选装 [MOSS-Transcribe-Diarize](https://github.com/OpenMOSS/MOSS-Transcribe-Diarize)。Windows 1.1 整合包及 `lite`、`full` 下载预设未包含 MOSS。如果安装时用过 `--skip-music`，请先按第 1 步补装完整推理库。
+
+```sh
+python download.py moss
+```
+
+权重约 1.13 GB。已打开的页面请在「模型管理」中重新扫描。两种用法都在点击按钮后加载 MOSS，与其他模型共用一个推理队列。
+
+- **语音转文字**支持 10 分钟以内的单段音频，文件请小于 48 MB。点击时间可从对应位置试听，校对文字和说话人后导出 TXT 或 SRT。勾选「保留说话人」可在每段前加上标签。分段和说话人可能有误，尤其是多人同时说话时。结果仅保留在当前页面，请在更换文件、重新转录或关闭页面前导出。
+- **音色克隆**中，上传 5 至 15 秒的清晰单人录音（最长 25 秒），再点「识别逐字稿」。核对识别结果后填入新台词，点击「生成配音」。此时会切换到 Qwen。留空逐字稿时仅提取音色，填写后模型也会参考原来的说话方式。未安装 MOSS 时仍可手填。
+
 ### 音乐创作
 
-基于 [ACE Music](https://acemusic.ai) v1 Flash 和 [SheetSage2](https://huggingface.co/m-a-p/SheetSage2)。请先阅读 [ACE 社区许可和可接受使用政策](licenses/ACE/LICENSE)，同意后再执行以下命令。也可将模型 ID 换成 `lite`、`full` 或 `all`，前两者与上面的整合包搭配相同，最后一个安装全部 11 个模型。
+基于 [ACE Music](https://acemusic.ai) v1 Flash 和 [SheetSage2](https://huggingface.co/m-a-p/SheetSage2)。请先阅读 [ACE 社区许可和可接受使用政策](licenses/ACE/LICENSE)，同意后再执行以下命令。也可将模型 ID 换成 `lite`、`full` 或 `all`，前两者与上面的整合包搭配相同，最后一个安装全部 12 个模型，包含 MOSS。
 
 ```sh
 python download.py ace-q4 sheetsage2 --accept-ace-license

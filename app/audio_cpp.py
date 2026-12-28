@@ -1,6 +1,6 @@
-"""ACE Music V1 Flash via the in-process audio.cpp 0.9.9 library."""
+"""ACE Music, SheetSage2 and MOSS via the in-process audio.cpp 0.9.9 library."""
 from ctypes import (CDLL, POINTER, Structure, byref, c_char_p, c_float, c_int,
-                    c_size_t, c_void_p, string_at)
+                    c_int64, c_size_t, c_void_p, string_at)
 from functools import cache
 import os
 from pathlib import Path
@@ -22,8 +22,8 @@ def bind(lib, name, result, *args):
     return fn
 
 
-class Music:
-    def __init__(self, library, weight, backend=b'cuda', transcribe=False):
+class AudioModel:
+    def __init__(self, library, weight, name, backend=b'cuda'):
         lib = self.lib = CDLL(str(library))
         handle, string = c_void_p, c_char_p
         ref = POINTER(handle)
@@ -33,6 +33,9 @@ class Music:
         options_new = bind(lib, 'options_create', handle)
         set_option = bind(lib, 'options_set', c_int, handle, string, string)
         session = bind(lib, 'session_create', c_int, handle, string, string, POINTER(Backend), handle, ref)
+        self.turn_count = bind(lib, 'result_speaker_turn_count', c_size_t, handle)
+        self.turn = bind(lib, 'result_speaker_turn', c_int, handle, c_size_t, POINTER(c_int64),
+                         POINTER(c_int64), POINTER(string), POINTER(c_float), POINTER(string))
         self.request = bind(lib, 'request_create', handle)
         self.set_text = bind(lib, 'request_set_text', c_int, handle, string, string)
         self.set_option = bind(lib, 'request_set_option', c_int, handle, string, string)
@@ -49,12 +52,15 @@ class Music:
         self.session = handle()
         try:
             self.check(create(None, byref(reg)))
-            family, task = (b'sheetsage2', b'midi') if transcribe else (b'ace_music', b'gen')
-            self.check(load(reg, str(weight).encode(), byref(Config(family)), None, byref(model)))
-            if transcribe:
+            if name == 'moss':
+                family, task = b'moss_transcribe_diarize', b'asr'
+            elif name == 'sheetsage2':
+                family, task = b'sheetsage2', b'midi'
                 self.check(set_option(opts, b'attention_tile_rows', b'256'))
             else:
+                family, task = b'ace_music', b'gen'
                 self.check(set_option(opts, b'mem_saver_level', b'1'))
+            self.check(load(reg, str(weight).encode(), byref(Config(family)), None, byref(model)))
             self.check(session(model, task, b'offline', byref(Backend(backend, 0, 6)), opts, byref(self.session)))
         finally:
             lib.audiocpp_options_free(opts)
@@ -80,13 +86,29 @@ class Music:
                     return value.decode('utf-8-sig').strip()
         raise ValueError('No ABC score returned')
 
-    def transcribe(self, path):
+    def speech(self, result, rate, frames):
+        turns = []
+        for i in range(self.turn_count(result)):
+            start, end = c_int64(), c_int64()
+            speaker, confidence, words = c_char_p(), c_float(), c_char_p()
+            self.check(self.turn(result, i, byref(start), byref(end), byref(speaker),
+                                 byref(confidence), byref(words)))
+            begin = max(0, round(start.value * 1000 / rate))
+            finish = round(min(end.value, frames) * 1000 / rate)
+            text = (words.value or b'').decode().strip()
+            if text and finish > begin:
+                turns.append(dict(start=begin, end=finish, speaker=(speaker.value or b'').decode(), text=text))
+        return turns
+
+    def transcribe(self, path, *, speech=False):
         import soundfile as sf
         pcm, rate = sf.read(path, dtype='float32', always_2d=True)
         req, result = self.request(), c_void_p()
         try:
             self.check(self.set_audio(req, pcm.ctypes.data_as(POINTER(c_float)), len(pcm), rate, pcm.shape[1]))
             self.check(self.run(self.session, req, byref(result)))
+            if speech:
+                return self.speech(result, rate, len(pcm))
             return self.score(result)
         finally:
             self.lib.audiocpp_result_free(result)
@@ -123,7 +145,7 @@ class Music:
 
 
 @cache
-def load_music(name):
+def load_audio_model(name):
     import atexit
     import json
     # The worker owns one model. Relative ASCII file names also work in CJK install paths.
@@ -139,7 +161,6 @@ def load_music(name):
     if not library.is_file():
         raise FileNotFoundError("Run install.py to install audio.cpp")
     models = json.loads((ROOT / 'app/models.json').read_text(encoding='utf-8'))['models']
-    music = Music(library, Path('models') / models[name]['files'][0],
-                  transcribe=name == 'sheetsage2')
-    atexit.register(music.close)
-    return music
+    model = AudioModel(library, Path('models') / models[name]['files'][0], name)
+    atexit.register(model.close)
+    return model
