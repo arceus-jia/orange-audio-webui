@@ -12,7 +12,7 @@ from launch import preferences
 class TestInputs(unittest.TestCase):
     def test_catalog(self):
         self.assertEqual(set(worker.CATALOG),{'f5','f5-ja','seed-v1','seed-v2','qwen-0.6B','qwen-1.7B',
-                                             'qwen-0.6B-custom','qwen-1.7B-custom','ace-q4','ace-q8','sheetsage2','moss'})
+                                             'qwen-0.6B-custom','qwen-1.7B-custom','ace-q4','ace-q8','sheetsage2','moss','bandit','roformer'})
         with self.assertRaises(worker.InputError):worker.validate({'model':'dots'})
 
     def test_preferences(self):

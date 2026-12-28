@@ -178,7 +178,23 @@
       "files": [
         "moss/moss-transcribe-diarize-q8_0.gguf"
       ],
-      "version": null
+      "version": "1.2"
+    },
+    "bandit": {
+      "archive": null,
+      "vram": 4,
+      "files": [
+        "bandit/checkpoint-multi.ckpt"
+      ],
+      "version": "1.2"
+    },
+    "roformer": {
+      "archive": null,
+      "vram": 6,
+      "files": [
+        "roformer/bs-roformer-sw-q8_0.gguf"
+      ],
+      "version": "1.2"
     }
   },
   "files": {
@@ -501,6 +517,14 @@
     "moss/moss-transcribe-diarize-q8_0.gguf": [
       1132110560,
       "93eea5865615e270b827752945f2dfd0f522ed673f4f551675e9013170173679"
+    ],
+    "bandit/checkpoint-multi.ckpt": [
+      446680129,
+      "abcfccf65446752a057f4a302c941479a54b7560ebf8d7bca039d2ea98e64cfc"
+    ],
+    "roformer/bs-roformer-sw-q8_0.gguf": [
+      188281088,
+      "eaaa4319db0d486f228beb277849055f02fac20c51338b411d9f2aca97618c1c"
     ]
   }
 }

@@ -1,4 +1,4 @@
-"""ACE Music, SheetSage2 and MOSS via the in-process audio.cpp 0.9.9 library."""
+"""ACE Music, SheetSage2 MOSS and BS-RoFormer via the in-process audio.cpp 0.9.9 library."""
 from ctypes import (CDLL, POINTER, Structure, byref, c_char_p, c_float, c_int,
                     c_int64, c_size_t, c_void_p, string_at)
 from functools import cache
@@ -36,6 +36,9 @@ class AudioModel:
         self.turn_count = bind(lib, 'result_speaker_turn_count', c_size_t, handle)
         self.turn = bind(lib, 'result_speaker_turn', c_int, handle, c_size_t, POINTER(c_int64),
                          POINTER(c_int64), POINTER(string), POINTER(c_float), POINTER(string))
+        self.stream_count = bind(lib, 'result_named_audio_count', c_size_t, handle)
+        self.stream = bind(lib, 'result_named_audio', c_int, handle, c_size_t, POINTER(string),
+                           POINTER(POINTER(c_float)), POINTER(c_size_t), POINTER(c_int), POINTER(c_int))
         self.request = bind(lib, 'request_create', handle)
         self.set_text = bind(lib, 'request_set_text', c_int, handle, string, string)
         self.set_option = bind(lib, 'request_set_option', c_int, handle, string, string)
@@ -54,6 +57,8 @@ class AudioModel:
             self.check(create(None, byref(reg)))
             if name == 'moss':
                 family, task = b'moss_transcribe_diarize', b'asr'
+            elif name == 'roformer':
+                family, task = b'bs_roformer', b'sep'
             elif name == 'sheetsage2':
                 family, task = b'sheetsage2', b'midi'
                 self.check(set_option(opts, b'attention_tile_rows', b'256'))
@@ -99,6 +104,27 @@ class AudioModel:
             if text and finish > begin:
                 turns.append(dict(start=begin, end=finish, speaker=(speaker.value or b'').decode(), text=text))
         return turns
+
+    def separate(self, path):
+        import numpy as np
+        import soundfile as sf
+        pcm, rate = sf.read(path, dtype='float32', always_2d=True)
+        req, result = self.request(), c_void_p()
+        try:
+            self.check(self.set_audio(req, pcm.ctypes.data_as(POINTER(c_float)), len(pcm), rate, pcm.shape[1]))
+            self.check(self.run(self.session, req, byref(result)))
+            tracks = {}
+            for i in range(self.stream_count(result)):
+                key, samples = c_char_p(), POINTER(c_float)()
+                frames, hz, channels = c_size_t(), c_int(), c_int()
+                self.check(self.stream(result, i, byref(key), byref(samples), byref(frames), byref(hz), byref(channels)))
+                if not samples or (frames.value, hz.value, channels.value) != (len(pcm), rate, 2):
+                    raise ValueError('Invalid RoFormer output')
+                tracks[key.value.decode()] = np.ctypeslib.as_array(samples, shape=pcm.shape).copy()
+            return tracks
+        finally:
+            self.lib.audiocpp_result_free(result)
+            self.lib.audiocpp_request_free(req)
 
     def transcribe(self, path, *, speech=False):
         import soundfile as sf

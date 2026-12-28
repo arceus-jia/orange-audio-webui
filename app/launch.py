@@ -17,6 +17,7 @@ import webbrowser
 APP = Path(__file__).resolve().parent
 ROOT = APP.parent
 WEB = APP / "web"
+VERSION = "1.2 Preview"
 sys.path.insert(0, str(APP))
 import worker
 import library
@@ -25,7 +26,7 @@ from resident import ModelWorker
 GPU = ModelWorker()
 QUEUE = threading.Lock()
 SCORES = {}
-ASSETS = {"transcript.js": "text/javascript", "abcjs.js": "text/javascript", "score.js": "text/javascript", "english.js": "text/javascript", "main.js": "text/javascript", "style.css": "text/css", "basic_ref_zh.wav": "audio/wav",
+ASSETS = {"avatar.jpg": "image/jpeg", "sample.mp3": "audio/mpeg", "transcript.js": "text/javascript", "abcjs.js": "text/javascript", "score.js": "text/javascript", "english.js": "text/javascript", "main.js": "text/javascript", "style.css": "text/css", "basic_ref_zh.wav": "audio/wav",
           "basic_ref_en.wav": "audio/wav"}
 
 
@@ -249,10 +250,21 @@ class Page(BaseHTTPRequestHandler):
                     return self.send(result["error"] + " 可查看 last-job.log。", status=422)
                 if "abc" in result or "segments" in result:
                     return self.send(json.dumps(result, ensure_ascii=False), "application/json")
-                filename = time.strftime("Orange_Audio_WebUI_%Y%m%d_%H%M%S_") + job.name[3:] + ".wav"
-                path = job / "render.wav"
+                suffix = ".zip" if "tracks" in result else ".wav"
+                filename = time.strftime("Orange_Audio_WebUI_%Y%m%d_%H%M%S_") + job.name[3:] + suffix
+                path = job / ("render" + suffix)
                 if not self.server.shared:
                     path = path.replace(ROOT / "output" / filename)
+                if "tracks" in result:
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Length", str(path.stat().st_size))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Tracks", json.dumps(dict(result, filename=filename)))
+                    self.end_headers()
+                    with path.open("rb") as stream:
+                        shutil.copyfileobj(stream, self.wfile, 1024 * 1024)
+                    return
                 self.send(path.read_bytes(), "audio/wav", **{
                     "X-Reused": int(result["reused"]), "X-Wav": filename, "X-Duration": result["duration"], "X-Rate": result["sample_rate"],
                     "X-Elapsed": result["elapsed"], "X-Seed": result["seed"] if result["seed"] is not None else "",
@@ -297,7 +309,7 @@ def main():
         server.settings = preferences({} if args.listen else saved)
         GPU.set_idle(server.settings["idle"] * 60)
         server.config = {"gpu": gpu, "models": worker.CATALOG, "shared": args.listen, "privateMusic": bool(key)}
-        server.page = (WEB / "index.html").read_text(encoding="utf-8")
+        server.page = (WEB / "index.html").read_text(encoding="utf-8").replace("__VERSION__", VERSION)
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Orange Audio WebUI   {url}", flush=True)
         if not args.listen:

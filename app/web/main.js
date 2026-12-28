@@ -1,6 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const groups = {
+  separate: ["声音分离", "从影视原声中分离对白、配乐和音效，或将歌曲拆成六轨。", "开始分离"],
   asr: ["语音转文字", "转录录音，校对说话人和文字，导出文稿或字幕。", "开始转录"],
   music: ["音乐创作", "从文字开始，或跟随参考歌曲的旋律重新编曲。", "生成音乐"],
   speak: ["文字生成", "输入台词，选择预设音色直接朗读，无需上传录音。", "生成语音"],
@@ -32,6 +33,7 @@ if (privateMusic) {
   } catch {}
   if (!musicKey) {
     document.querySelector('nav a[href="#music"]').hidden = true;
+    document.querySelector('.guide-list a[href="#music"]').hidden = true;
     delete groups.music;
     for (const id of Object.keys(models)) {
       if (id.startsWith("ace-") || id === "sheetsage2") delete models[id];
@@ -120,7 +122,7 @@ function drawWave(c, samples, fraction) {
   const ctx = c.getContext("2d");
   ctx.scale(d, d);
   ctx.lineWidth = 1;
-  ctx.strokeStyle = "#385345";
+  ctx.strokeStyle = "#4f3d31";
   ctx.beginPath();
   for (let x = 0; x < w; x += 24) {
     ctx.moveTo(x, 0);
@@ -131,7 +133,7 @@ function drawWave(c, samples, fraction) {
     ctx.lineTo(w, y);
   }
   ctx.stroke();
-  ctx.strokeStyle = "#719178";
+  ctx.strokeStyle = "#87695a";
   ctx.beginPath();
   ctx.moveTo(0, h / 2);
   ctx.lineTo(w, h / 2);
@@ -140,7 +142,7 @@ function drawWave(c, samples, fraction) {
   const bars = Math.floor(w / 3);
   for (let i = 0; i < bars; i++) {
     const v = samples[Math.floor((i / bars) * samples.length)] * h * 0.45;
-    ctx.fillStyle = i / bars < fraction ? "#e4ffc5" : "#99d5a1";
+    ctx.fillStyle = i / bars < fraction ? "#ffd292" : "#ff8b41";
     ctx.fillRect(i * 3, h / 2 - v, 2, Math.max(v * 2, 1));
   }
 }
@@ -425,6 +427,7 @@ function field(f, previous) {
     const input = element("input");
     input.type = "file";
     input.accept = "audio/*,.m4a,.flac,.ogg,.aif,.aiff";
+    if (group === "separate") input.accept += ",video/mp4,.mp4";
     input.id = id;
     input.name = f.key;
     input.required = true;
@@ -441,8 +444,8 @@ function field(f, previous) {
       const old = audioFiles[f.key];
       if (old?.file !== file) {
         if (group === "tts" && old) transcript.clearReference(old);
-        if (group === "asr" && old) {
-          delete tasks.asr;
+        if (old && (group === "asr" || group === "separate")) {
+          clearTask(group);
           renderResult();
         }
         audio.removeAttribute("src");
@@ -608,14 +611,12 @@ function changeModel(next) {
 }
 function selectGroup(next) {
   group = next;
-  for (const link of document.querySelectorAll("nav a"))
-    link.setAttribute("aria-current", String(link.hash === "#" + next));
   $("clone-link").hidden = next !== "voice";
-  const speech = next === "asr";
-  $("workspace").classList.toggle("asr", speech);
-  $("audio-scope").hidden = $("advanced").hidden = speech;
-  $("form-heading").textContent = tr(speech ? "转录设置" : "生成设置");
-  $("result-heading").textContent = tr(speech ? "转录结果" : "试听结果");
+  const speech = next === "asr", split = next === "separate";
+  $("workspace").classList.toggle("asr", speech || split);
+  $("audio-scope").hidden = $("advanced").hidden = speech || split;
+  $("form-heading").textContent = tr(speech ? "转录设置" : split ? "分离设置" : "生成设置");
+  $("result-heading").textContent = tr(speech ? "转录结果" : split ? "分轨试听" : "试听结果");
   $("example").disabled = speech && !!working.asr;
   $("title").textContent = tr(groups[next][0]);
   $("subtitle").textContent = tr(groups[next][1]);
@@ -717,11 +718,73 @@ release.onclick = async () => {
   }
 };
 
+const trackLabels = {speech: "对白", music: "配乐", sfx: "音效", vocals: "人声", drums: "鼓",
+                     bass: "贝斯", guitar: "吉他", piano: "钢琴", other: "其他"};
+function clearTask(key) {
+  const task = tasks[key];
+  if (task?.url) URL.revokeObjectURL(task.url);
+  if (task?.tracks) {
+    URL.revokeObjectURL(task.zip);
+    for (const track of task.tracks) URL.revokeObjectURL(track.url);
+  }
+  delete tasks[key];
+}
+async function readTracks(res) {
+  const data = JSON.parse(res.headers.get("X-Tracks"));
+  const blob = await res.blob();
+  data.zip = URL.createObjectURL(blob);
+  data.tracks = data.tracks.map(([name, start, size]) => ({
+    name, url: URL.createObjectURL(blob.slice(start, start + size, "audio/wav"))
+  }));
+  return data;
+}
+function renderTracks(task, state) {
+  const panel = $("tracks");
+  panel.replaceChildren();
+  panel.hidden = state !== "done";
+  $("model").disabled = $("example").disabled = $("in-source").disabled = !!working.separate;
+  if (state === "idle" || state === "error") {
+    $("result-title").textContent = tr(state === "idle" ? "等待分离" : "分离未完成");
+    if (state === "idle") {
+      $("status").textContent = tr("待分离");
+      $("result-note").textContent = tr("选择模型，上传音频后点「开始分离」。");
+    }
+  } else if (state === "running") {
+    $("result-note").textContent = tr("正在分离音轨，长音频需要更多时间。");
+  }
+  if (panel.hidden) return;
+  $("result-note").textContent = "WAV · " + task.sample_rate / 1000 + " kHz · " + task.duration + " " + tr("秒") +
+    " · " + tr("耗时") + " " + task.elapsed + " " + tr("秒") + " · " +
+    (shared ? tr("关闭页面前请下载") : tr("已保存至") + " output/" + task.filename);
+  const all = element("a", "secondary", "下载全部音轨 ZIP");
+  all.href = task.zip;
+  all.download = task.filename;
+  panel.append(all);
+  for (const {name, url} of task.tracks) {
+    const row = element("div", "track"), title = tr(trackLabels[name]);
+    const audio = element("audio"), link = element("a", "", "下载 WAV");
+    audio.controls = true;
+    audio.preload = "metadata";
+    audio.src = link.href = url;
+    audio.setAttribute("aria-label", title);
+    audio.onplay = () => {
+      for (const other of document.querySelectorAll("audio")) if (other !== audio) other.pause();
+    };
+    link.download = name + ".wav";
+    link.setAttribute("aria-label", title + " · WAV");
+    row.append(element("strong", "", title), audio, link);
+    panel.append(row);
+  }
+}
+
 function renderResult() {
   updateRelease();
   const t = currentTask(),
     state = t?.state || "idle";
   const scoreTask = group === "music" && working.score;
+  $("model").disabled = false;
+  $("tracks").hidden = true;
+  if (group !== "separate") $("tracks").replaceChildren();
   const transcribing = scoreTask && t.model === "sheetsage2";
   const progress = {
     preparing: tr("准备中"),
@@ -760,6 +823,7 @@ function renderResult() {
     error: message(t?.error) || tr("请重试。"),
     idle: tr(shared ? "生成后可以试听，请在关闭页面前下载 WAV。" : "生成后可在这里试听，WAV 会自动保存在 output 文件夹。"),
   }[state];
+  if (group === "separate" && model) renderTracks(t, state);
   if (group === "asr" && model) transcript.render(t, state);
   else $("transcript").hidden = true;
   if (t?.reused) $("result-note").append(" · " + tr("已复用模型"));
@@ -815,7 +879,7 @@ $("form").onsubmit = async (e) => {
   score.apply(body);
   working[g] = true;
   if (g === "music") score.refresh();
-  if (tasks[g]?.url) URL.revokeObjectURL(tasks[g].url);
+  clearTask(g);
   tasks[g] = {state: "queued", model: m};
   $("error").textContent = "";
   renderResult();
@@ -823,6 +887,10 @@ $("form").onsubmit = async (e) => {
     try {
       const res = await submit(tasks[g], body);
       if (!res.ok) throw Error(await res.text());
+      if (g === "separate") {
+        tasks[g] = {state: "done", model: m, ...await readTracks(res)};
+        return;
+      }
       if (g === "asr") {
         tasks[g] = {state: "done", model: m, filename: body.get("source").name, ...await res.json()};
         return;
@@ -841,7 +909,11 @@ $("form").onsubmit = async (e) => {
       if (group === g && g === "music") score.refresh();
       checkModel();
       updateRelease();
-      if (group === g) renderResult();
+      if (group === g) {
+        renderResult();
+        if (!$("tool").hidden && matchMedia("(max-width: 660px)").matches)
+          document.querySelector(".monitor").scrollIntoView({block: "start"});
+      }
     }
   });
 };
@@ -853,9 +925,11 @@ $("example").onclick = async () => {
     for (const f of models[m].fields.filter((f) => f.type === "audio")) {
       const englishClip = group === "asr" && settings.language === "en";
       const lang = englishClip || (f.key === "reference" && group === "voice") ? "en" : "zh";
-      const r = await fetch("/basic_ref_" + lang + ".wav");
+      const mixed = group === "separate";
+      const r = await fetch(mixed ? "/sample.mp3" : "/basic_ref_" + lang + ".wav");
       if (!r.ok) throw Error(tr("示例素材暂不可用。"));
-      const file = new File([await r.blob()], tr("示例对白-") + lang + ".wav", { type: "audio/wav" });
+      const file = new File([await r.blob()], mixed ? "Orange.mp3" : tr("示例对白-") + lang + ".wav",
+                            { type: mixed ? "audio/mpeg" : "audio/wav" });
       if (model !== m) return;
       assignFile($("in-" + f.key), file);
     }
@@ -878,12 +952,26 @@ $("example").onclick = async () => {
   }
 };
 $("model").onchange = (e) => {
+  if (group === "separate") {
+    clearTask(group);
+    renderResult();
+  }
   changeModel(e.target.value);
   if (settings.remember) saveSettings();
 };
 function openLinkedGroup() {
-  const next = location.hash.slice(1);
-  if (Object.keys(models).length) selectGroup(Object.hasOwn(groups, next) ? next : "speak");
+  const hash = location.hash.slice(1);
+  const next = hash === "about" || Object.hasOwn(groups, hash) ? hash : "speak";
+  for (const link of document.querySelectorAll("nav a"))
+    link.setAttribute("aria-current", String(link.hash === "#" + next));
+  $("tool").hidden = next === "about";
+  $("about").hidden = next !== "about";
+  if (next === "about") {
+    clip?.stop();
+    score.stop();
+    document.querySelectorAll("audio").forEach(audio => audio.pause());
+  } else selectGroup(next);
+  window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", () => {
   openLinkedGroup();

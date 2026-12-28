@@ -78,7 +78,7 @@ def decode(job, field):
         [ffmpeg, "-nostdin", "-v", "error", "-protocol_whitelist", "file",
          "-format_whitelist", "wav,mp3,mov,flac,ogg,aac,aiff,matroska,webm",
          "-i", str(job / (key + ".input")), "-map", "0:a:0", "-t", str(limit + 0.1),
-         "-ac", "1", "-ar", rate, "-c:a", "pcm_s16le", str(wav)],
+         "-ac", str(field.get("channels", 1)), "-ar", rate, "-c:a", "pcm_s16le", str(wav)],
         timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     if result.returncode:
@@ -118,16 +118,46 @@ def check_gpu():
             "precision": "BF16" if torch.cuda.is_bf16_supported(including_emulation=False) else "FP16"}
 
 
+def render_tracks(job, model, tracks):
+    import numpy as np
+    import soundfile as sf
+    from zipfile import ZipFile
+    names = (("speech", "music", "sfx") if model == "bandit" else
+             ("vocals", "drums", "bass", "guitar", "piano", "other"))
+    with wave.open(str(job / "source.wav")) as w:
+        rate, frames = w.getframerate(), w.getnframes()
+    if set(tracks) != set(names) or any(t.shape != (frames, 2) or not np.isfinite(t).all()
+                                        for t in tracks.values()):
+        raise ValueError("Invalid separated tracks")
+    # Keep the relative levels. Uncompressed ZIP entries double as preview WAVs.
+    peak = max(1., *(np.max(np.abs(t)) for t in tracks.values()))
+    entries = []
+    with ZipFile(job / "render.zip", "w") as archive:
+        for name in names:
+            path = job / (name + ".wav")
+            sf.write(path, tracks[name] / peak, rate, subtype="PCM_16")
+            archive.write(path, path.name)
+            size = path.stat().st_size
+            entries.append((name, archive.fp.tell() - size, size))
+            path.unlink()
+    return dict(tracks=entries, sample_rate=rate, duration=round(frames / rate, 2))
+
+
 def execute(job):
     params = json.loads((job / "params.json").read_text(encoding="utf-8"))
     model = params["model"]
-    if model in ("moss", "sheetsage2") or model.startswith("ace-"):
+    if model == "bandit":
+        from bandit import load_bandit
+        engine = load_bandit()
+    elif model in ("moss", "sheetsage2", "roformer") or model.startswith("ace-"):
         from audio_cpp import load_audio_model
         engine = load_audio_model(model)
     else:
         from inference import load_model, run_f5, run_qwen, run_seed
         load_model(model)
     (job / "loaded").touch()
+    if model in ("bandit", "roformer"):
+        return render_tracks(job, model, engine.separate(job / "source.wav"))
     if model == "moss":
         segments = engine.transcribe(job / "source.wav", speech=True)
         if not segments:

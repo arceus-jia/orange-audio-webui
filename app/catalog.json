@@ -985,7 +985,7 @@
   "moss": {
     "name": "MOSS-Transcribe-Diarize · Q8",
     "group": "asr",
-    "meta": "自动识别语言 · 区分说话人",
+    "meta": "自动识别 50 多种语言 · 区分说话人",
     "intro": "选择清晰的录音。多人同时说话时，请核对分句和说话人。",
     "fields": [
       {
@@ -995,6 +995,40 @@
         "sampleRate": 16000,
         "maxSeconds": 600,
         "hint": "最长 10 分钟，文件小于 48 MB。支持 WAV、MP3、M4A、FLAC 等格式。"
+      }
+    ]
+  },
+  "bandit": {
+    "group": "separate",
+    "name": "影视三轨 · Bandit v2",
+    "meta": "对白、配乐、音效 · 48 kHz",
+    "intro": "音效轨包含脚步、风雨等现场声音。想去掉配乐，可在剪辑软件中将对白和音效对齐叠放。",
+    "fields": [
+      {
+        "key": "source",
+        "type": "audio",
+        "label": "待分离音频",
+        "sampleRate": 48000,
+        "channels": 2,
+        "maxSeconds": 300,
+        "hint": "最长 5 分钟，小于 48 MB。支持 WAV、MP3、M4A、FLAC 或带声音的 MP4。"
+      }
+    ]
+  },
+  "roformer": {
+    "group": "separate",
+    "name": "歌曲六轨 · BS-RoFormer SW",
+    "meta": "人声、鼓、贝斯、吉他、钢琴、其他 · 44.1 kHz",
+    "intro": "适合歌曲混音和乐器练习。原曲里没有的乐器，分离后对应音轨可能接近静音。",
+    "fields": [
+      {
+        "key": "source",
+        "type": "audio",
+        "label": "待分离音频",
+        "sampleRate": 44100,
+        "channels": 2,
+        "maxSeconds": 300,
+        "hint": "最长 5 分钟，小于 48 MB。支持 WAV、MP3、M4A、FLAC 或带声音的 MP4。"
       }
     ]
   }

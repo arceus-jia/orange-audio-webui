@@ -1,4 +1,4 @@
-"""Install selected, pinned weights. Reuse models from an existing 1.1 model pack."""
+"""Install selected, pinned weights. Reuse models from an existing Windows model pack."""
 import argparse
 import hashlib
 import json
@@ -10,6 +10,8 @@ MANIFEST = json.loads((ROOT / "app/models.json").read_text(encoding="utf-8"))
 MODELS = MANIFEST["models"]
 FILES = MANIFEST["files"]
 SOURCES = {
+    "bandit": "https://zenodo.org/records/12701995/files",
+    "roformer": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF",
     "ASTRAL-quantization": "https://huggingface.co/Plachta/ASTRAL-quantization/resolve/4a2e9679f76eb03753adc8c503e3c23bb9c22f26",
     "Seed-VC": "https://huggingface.co/Plachta/Seed-VC/resolve/257283f9f41585055e8f858fba4fd044e5caed6e",
     "ace": "https://huggingface.co/audio-cpp/ACE-Music-V1-Flash-GGUF/resolve/61ee69f3f79198fad2618a53cb94059f6c5697f7",
@@ -87,7 +89,7 @@ def main():
             print(f"{key:20} {size:5.2f} GB  {model['archive'] or 'source install'}")
         return
     presets = {"lite": ["qwen-0.6B-custom", "qwen-0.6B", "seed-v1", "f5", "ace-q4", "sheetsage2"],
-               "full": [m for m in MODELS if m not in ("ace-q4", "moss")], "all": list(MODELS)}
+               "full": [m for m in MODELS if m not in ("ace-q4", "moss", "bandit", "roformer")], "all": list(MODELS)}
     selected = [key for name in args.models for key in presets.get(name, [name])]
     for key in selected:
         if key not in MODELS:
