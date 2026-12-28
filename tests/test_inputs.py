@@ -62,6 +62,23 @@ class TestInputs(unittest.TestCase):
                 with self.assertRaises(worker.InputError):
                     worker.validate({"model":name, "caption":"jazz", **bad})
 
+    def test_music_options(self):
+        defaults = dict(language="auto", loop_depth="2", num_inference_steps=15, sampler_mode="ab3")
+        for name in ("ace-q4", "ace-q8"):
+            form = dict(model=name, caption="Acoustic pop")
+            params = worker.validate(form)
+            self.assertEqual({k: params[k] for k in defaults}, defaults)
+            for mode in ("free", "compose", "score"):
+                params = worker.validate(dict(form, music_mode=mode, abc="X:1\nK:C\nC D E F|",
+                                              language="ja", loop_depth="3", num_inference_steps="21",
+                                              sampler_mode="euler"))
+                self.assertEqual([params[k] for k in defaults], ["ja", "3", 21, "euler"])
+            for bad in (dict(language="invalid"), dict(loop_depth="4"), dict(sampler_mode="other"),
+                        dict(num_inference_steps="0"), dict(num_inference_steps="65"),
+                        dict(num_inference_steps="1.5"), dict(num_inference_steps="nan")):
+                with self.assertRaises(worker.InputError):
+                    worker.validate({**form, **bad})
+
     def test_inventory(self):
         import library
         from unittest.mock import patch

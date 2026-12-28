@@ -730,6 +730,36 @@
         "limit": 3000
       },
       {
+        "key": "language",
+        "label": "演唱语言",
+        "type": "select",
+        "options": [
+          [
+            "auto",
+            "自动识别"
+          ],
+          [
+            "zh",
+            "中文"
+          ],
+          [
+            "en",
+            "英语"
+          ],
+          [
+            "ja",
+            "日语"
+          ],
+          [
+            "ko",
+            "韩语"
+          ]
+        ],
+        "default": "auto",
+        "hint": "有歌词时生效。其他语种请选自动识别。",
+        "advanced": false
+      },
+      {
         "key": "duration_sec",
         "label": "时长（秒）",
         "type": "number",
@@ -752,6 +782,57 @@
         "default": "",
         "advanced": true,
         "hint": "留空随机生成。"
+      },
+      {
+        "key": "loop_depth",
+        "label": "推理深度",
+        "type": "select",
+        "options": [
+          [
+            "1",
+            "快速 · 1"
+          ],
+          [
+            "2",
+            "标准 · 2"
+          ],
+          [
+            "3",
+            "深度 · 3"
+          ]
+        ],
+        "default": "2",
+        "hint": "影响写谱和音乐生成。深度越高，耗时越长。",
+        "advanced": true
+      },
+      {
+        "key": "num_inference_steps",
+        "label": "推理步数",
+        "type": "number",
+        "default": 15,
+        "min": 1,
+        "max": 64,
+        "step": 1,
+        "hint": "仅影响音频生成。建议从 15 步开始。",
+        "advanced": true
+      },
+      {
+        "key": "sampler_mode",
+        "label": "采样器",
+        "type": "select",
+        "options": [
+          [
+            "ab3",
+            "AB3"
+          ],
+          [
+            "euler",
+            "Euler"
+          ]
+        ],
+        "default": "ab3",
+        "hint": "仅影响音频生成。默认使用 AB3。",
+        "advanced": true
       }
     ]
   },
@@ -783,6 +864,36 @@
         "limit": 3000
       },
       {
+        "key": "language",
+        "label": "演唱语言",
+        "type": "select",
+        "options": [
+          [
+            "auto",
+            "自动识别"
+          ],
+          [
+            "zh",
+            "中文"
+          ],
+          [
+            "en",
+            "英语"
+          ],
+          [
+            "ja",
+            "日语"
+          ],
+          [
+            "ko",
+            "韩语"
+          ]
+        ],
+        "default": "auto",
+        "hint": "有歌词时生效。其他语种请选自动识别。",
+        "advanced": false
+      },
+      {
         "key": "duration_sec",
         "label": "时长（秒）",
         "type": "number",
@@ -805,6 +916,57 @@
         "default": "",
         "advanced": true,
         "hint": "留空随机生成。"
+      },
+      {
+        "key": "loop_depth",
+        "label": "推理深度",
+        "type": "select",
+        "options": [
+          [
+            "1",
+            "快速 · 1"
+          ],
+          [
+            "2",
+            "标准 · 2"
+          ],
+          [
+            "3",
+            "深度 · 3"
+          ]
+        ],
+        "default": "2",
+        "hint": "影响写谱和音乐生成。深度越高，耗时越长。",
+        "advanced": true
+      },
+      {
+        "key": "num_inference_steps",
+        "label": "推理步数",
+        "type": "number",
+        "default": 15,
+        "min": 1,
+        "max": 64,
+        "step": 1,
+        "hint": "仅影响音频生成。建议从 15 步开始。",
+        "advanced": true
+      },
+      {
+        "key": "sampler_mode",
+        "label": "采样器",
+        "type": "select",
+        "options": [
+          [
+            "ab3",
+            "AB3"
+          ],
+          [
+            "euler",
+            "Euler"
+          ]
+        ],
+        "default": "ab3",
+        "hint": "仅影响音频生成。默认使用 AB3。",
+        "advanced": true
       }
     ]
   },

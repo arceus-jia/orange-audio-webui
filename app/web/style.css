@@ -764,6 +764,14 @@ html:lang(en) .clip-time { flex-wrap: wrap; }
 html:lang(en) .clip-time input { min-width: 65px; }
 
 /* Models and music */
+#inputs:has(#in-duration_sec) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 19px 15px;
+}
+#inputs:has(#in-duration_sec) .field { margin: 0; }
+#inputs:has(#in-duration_sec) .field:has(textarea) { grid-column: 1 / -1; }
+#form:has(#in-duration_sec) input[type="number"] { max-width: none; }
 aside > .manage { margin: 20px 8px 0; }
 #library {
   width: min(660px, calc(100% - 22px));

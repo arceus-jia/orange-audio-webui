@@ -98,7 +98,8 @@ class Music:
         req, result = self.request(), c_void_p()
         try:
             self.check(self.set_text(req, params['caption'].encode(), None))
-            for key in ('duration_sec', 'seed', 'lyrics'):
+            for key in ('duration_sec', 'seed', 'lyrics', 'language', 'loop_depth',
+                        'num_inference_steps', 'sampler_mode'):
                 if params[key] != '':
                     self.check(self.set_option(req, key.encode(), str(params[key]).encode()))
             if params.get('compose'):
