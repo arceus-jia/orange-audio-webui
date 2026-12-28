@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#21372f" />
+    <title>Orange Audio WebUI 1.1</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Orange Audio <b>WebUI</b>
+      </div>
+      <div class="device">
+        <span class="host"><i></i> <b id="gpu">本机运行</b></span>
+        <button type="button" id="release" class="secondary" title="卸载工作台当前模型">释放显存</button>
+        <button id="settings" class="secondary" type="button" aria-haspopup="dialog">设置</button>
+        <span id="release-note" role="status"></span>
+      </div>
+    </header>
+    <dialog id="preferences" aria-labelledby="settings-title">
+      <form id="settings-form">
+        <div class="settings-actions"><h2 id="settings-title">系统设置</h2>
+          <button type="button" class="secondary manage">模型管理</button></div>
+        <label class="setting" for="language">
+          <span>界面语言</span>
+          <select id="language"><option value="zh">简体中文</option><option value="en">English</option></select>
+        </label>
+        <label class="setting" for="remember-model">
+          <span>记住上次选择的模型<small>每个工具单独记忆。</small></span>
+          <input id="remember-model" type="checkbox" role="switch" />
+        </label>
+        <label class="setting" for="idle">
+          <span>空闲后释放显存</span>
+          <select id="idle">
+            <option value="1">1 分钟</option><option value="5">5 分钟</option>
+            <option value="10">10 分钟</option><option value="30">30 分钟</option>
+            <option value="60">60 分钟</option><option value="0">仅手动释放</option>
+          </select>
+        </label>
+        <p class="hint">设置保存在本机，不包含台词或录音。</p>
+        <div class="settings-actions">
+          <button type="button" class="secondary" id="cancel-settings">取消</button>
+          <button type="submit" class="primary" id="save-settings">保存设置</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="library" aria-labelledby="library-title">
+      <div class="settings-actions">
+        <h2 id="library-title">模型管理</h2>
+        <button id="library-close" class="secondary" type="button">完成</button>
+      </div>
+      <p class="hint">在运行工作台的电脑上用 download.py 安装模型，或把模型 ZIP 解压到项目根目录。重新扫描即可识别。停用模型不会删除文件。</p>
+      <div class="library-actions">
+        <button id="folder" class="secondary" type="button">打开模型目录</button>
+        <button id="rescan" class="secondary" type="button">重新扫描</button>
+        <span id="scan-info" role="status"></span>
+      </div>
+      <div id="inventory"></div>
+    </dialog>
+    <div class="shell">
+      <aside>
+        <div class="nav-caption">音频工具</div>
+        <nav aria-label="工具">
+          <a href="#speak"><span class="icon">Aa</span>文字生成</a>
+          <a href="#edit"><span class="icon">≋</span>局部改词</a>
+          <a href="#voice"><span class="icon">⇌</span>音色转换</a>
+          <a href="#tts"><span class="icon">◎</span>音色克隆</a>
+          <a href="#music"><span class="icon">♫</span>音乐创作</a>
+        </nav>
+        <button class="secondary manage" type="button">模型管理</button>
+        <div class="aside-foot">Orange Audio WebUI 1.1</div>
+      </aside>
+      <main>
+        <div class="heading">
+          <div>
+            <h1 id="title">文字生成</h1>
+            <p id="subtitle">输入台词，选择预设音色直接朗读，无需上传录音。</p>
+          </div>
+          <button class="secondary" id="example" type="button">载入示例</button>
+        </div>
+        <section id="music-credit" hidden>
+          <a href="https://acemusic.ai" target="_blank" rel="noopener noreferrer">ACE Music</a>
+          <span> · </span><a href="/ace-license.txt" target="_blank" rel="noopener">社区许可与可接受使用政策</a>
+          <div id="consent" hidden>
+            <p>使用音乐模型前请阅读并同意协议及可接受使用政策。请仅使用有权使用的歌词，避免冒充他人。</p>
+            <button type="button" class="secondary" id="accept">我已阅读并同意</button>
+          </div>
+        </section>
+        <section id="no-model" class="card" hidden>
+          <h2>当前工具没有可用模型</h2>
+          <p class="hint">用 download.py 安装模型，或把下方模型 ZIP 解压到项目根目录，然后在模型管理中重新扫描并启用。</p>
+          <div id="choices"></div>
+          <button class="secondary manage" type="button">模型管理</button>
+        </section>
+        <div class="workspace" id="workspace">
+          <form id="form" class="card">
+            <div class="card-head"><h2>生成设置</h2></div>
+            <div class="form-body">
+              <div id="music-mode" hidden>
+                <button type="button" id="free-mode" aria-pressed="true">自由生成</button>
+                <button type="button" id="cover-mode" aria-pressed="false">Cover 翻唱</button>
+              </div>
+              <label class="label" for="model">模型</label
+              ><select id="model" required></select>
+              <p id="load-status" role="status">提交任务后加载，首次加载可能较慢。</p>
+              <div class="model-info">
+                <span id="meta"></span>
+                <p id="intro"></p>
+                <a id="clone-link" href="#tts" hidden>用 Qwen 克隆音色，朗读新台词 →</a>
+              </div>
+              <section id="cover" hidden>
+                <div class="score-actions">
+                  <strong>参考歌曲</strong>
+                  <button type="button" class="secondary" id="import-score">导入 ABC</button>
+                  <input id="abc-file" type="file" accept=".abc,.txt" hidden />
+                </div>
+                <label id="score-drop" class="drop">
+                  <span class="upload-icon">↑</span><span id="song-name">上传歌曲，自动扒谱</span>
+                  <input id="song-file" type="file" accept="audio/*,.m4a,.flac,.ogg,.aif,.aiff" />
+                </label>
+                <audio class="preview" id="song-player" controls hidden></audio>
+                <p class="hint" id="score-help">5–240 秒，最多 48 MB。仅使用已获授权的音乐。扒谱模型限非商业使用。</p>
+                <p class="hint" id="sheet-missing" hidden></p>
+                <div class="score-actions" id="score-progress" hidden>
+                  <span role="status" id="score-state"></span>
+                  <button type="button" class="secondary" id="cancel-score">取消扒谱</button>
+                </div>
+                <div class="score-actions score-tools">
+                  <button type="button" class="secondary" id="edit-score">粘贴 ABC</button>
+                  <button type="button" class="secondary play-score" hidden>试听旋律</button>
+                  <button type="button" class="secondary" id="export-score" hidden>导出 ABC</button>
+                  <button type="button" class="secondary" id="retry-score" hidden>重新扒谱</button>
+                </div>
+                <p class="hint" id="score-summary" role="status"></p>
+              </section>
+              <div id="inputs"></div>
+              <details id="advanced">
+                <summary>高级参数</summary>
+                <div id="advanced-inputs"></div>
+              </details>
+              <p id="device-error" role="alert"></p>
+              <p id="error" role="alert"></p>
+              <button type="button" class="secondary" id="compose" hidden>先生成乐谱</button>
+              <button class="primary" id="generate" type="submit" disabled>生成音频</button>
+            </div>
+          </form>
+          <section class="card monitor" aria-label="试听结果">
+            <div class="card-head">
+              <h2>试听结果</h2>
+              <span id="status" class="status">待生成</span>
+            </div>
+            <div class="scope">
+              <canvas id="wave" role="img" aria-label="生成音频波形"></canvas>
+              <div class="axis"><span id="left-time">00:00</span><span id="right-time">--:--</span></div>
+            </div>
+            <div class="result-body">
+              <h3 id="result-title">等待生成</h3>
+              <p id="result-note" aria-live="polite">提交素材和参数后，在这里试听并另存 WAV。</p>
+              <audio id="result" controls preload="metadata" hidden></audio
+              ><a id="download" class="secondary" hidden>另存 WAV</a>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+    <template id="clip-template">
+      <section class="clip" aria-label="原声选区">
+        <div id="clip-tools" hidden>
+          <div class="clip-head">
+            <strong>原声选区 <span id="clip-length"></span></strong>
+            <span><b id="clip-position">0.00</b> / <span id="clip-total"></span> 秒</span>
+          </div>
+          <div id="clip-track">
+            <canvas id="clip-wave" aria-label="原始语音波形"></canvas>
+            <div id="clip-span"></div>
+            <div id="clip-cursor"></div>
+            <div id="clip-start" class="handle" tabindex="0" role="slider" aria-label="选区起点（秒）"></div>
+            <div id="clip-end" class="handle" tabindex="0" role="slider" aria-label="选区终点（秒）"></div>
+          </div>
+          <div class="clip-actions">
+            <button type="button" id="play-original" class="secondary">播放原声</button>
+            <button type="button" id="play-clip" class="secondary">试听选区</button>
+            <label><input id="clip-loop" type="checkbox" />循环选区</label>
+          </div>
+        </div>
+        <div id="clip-times"></div>
+        <p id="clip-hint" class="hint">上传原声后，拖动波形上的两个滑块选出要替换的词。</p>
+      </section>
+    </template>
+    <dialog id="score-editor" aria-labelledby="score-title">
+      <div class="score-actions">
+        <h2 id="score-title">编辑乐谱</h2>
+        <button type="button" class="secondary" id="close-score">取消</button>
+      </div>
+      <div class="score-actions editor-tools">
+        <label>BPM <input type="number" id="score-tempo" min="20" max="400" step="1" /></label>
+        <button type="button" class="secondary" id="lower">降半音</button>
+        <button type="button" class="secondary" id="raise">升半音</button>
+        <button type="button" class="secondary play-score">试听旋律</button>
+        <button type="button" class="secondary" id="reset-score">恢复原谱</button>
+      </div>
+      <div id="score-grid">
+        <label class="label" for="abc-text">ABC 乐谱<textarea id="abc-text" maxlength="65536" spellcheck="false"></textarea></label>
+        <section><h3>五线谱预览</h3><div id="notation"></div></section>
+      </div>
+      <p class="hint" id="editor-hint" role="status"></p>
+      <div class="score-actions">
+        <button type="button" class="secondary" id="score-demo">载入示例乐谱</button>
+        <button type="button" class="primary" id="save-score">使用此乐谱</button>
+      </div>
+    </dialog>
+    <script type="application/json" id="config">__CONFIG__</script>
+    <script src="/english.js" defer></script>
+    <script src="/abcjs.js" defer></script>
+    <script src="/score.js" defer></script>
+    <script src="/main.js" defer></script>
+  </body>
+</html>

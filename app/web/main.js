@@ -1,0 +1,883 @@
+"use strict";
+const $ = (id) => document.getElementById(id);
+const groups = {
+  music: ["音乐创作", "从文字开始，或跟随参考歌曲的旋律重新编曲。", "生成音乐"],
+  speak: ["文字生成", "输入台词，选择预设音色直接朗读，无需上传录音。", "生成语音"],
+  edit: ["局部改词", "在已有对白中替换台词，保留角色的声音和上下文。", "生成改词音频"],
+  voice: ["音色转换", "用 Seed-VC 替换已有对白的音色，保留原来的台词和节奏。", "转换音色"],
+  tts: ["音色克隆 · Qwen", "上传角色参考音频，输入新台词，用同一音色重新配音。", "生成配音"],
+};
+const drafts = {},
+  filesByGroup = {},
+  selected = {},
+  working = {},
+  tasks = {};
+let {models, gpu, settings, inventory, shared, privateMusic} = JSON.parse($("config").textContent);
+let musicKey = "";
+if (shared) {
+  $("idle").closest("label").hidden = $("folder").hidden = true;
+  try {
+    const saved = JSON.parse(localStorage.getItem("orange-settings"));
+    if (saved && Array.isArray(saved.disabled)) Object.assign(settings, saved);
+  } catch {}
+}
+if (privateMusic) {
+  const match = location.hash.match(/^#music\/([a-zA-Z0-9_-]{24,})$/);
+  if (match) history.replaceState(null, "", "#music");
+  musicKey = match?.[1] || "";
+  try {
+    if (musicKey) sessionStorage.setItem("orange-music", musicKey);
+    else musicKey = sessionStorage.getItem("orange-music") || "";
+  } catch {}
+  if (!musicKey) {
+    document.querySelector('nav a[href="#music"]').hidden = true;
+    delete groups.music;
+    for (const id of Object.keys(models)) {
+      if (id.startsWith("ace-") || id === "sheetsage2") delete models[id];
+    }
+  }
+}
+let
+  group = "speak",
+  model = "",
+  peaks = null,
+  waveVersion = 0;
+const player = $("result");
+const score = createScore();
+function restoreModels() {
+  if (settings.remember) {
+    for (const [key, id] of Object.entries(settings.selected || {})) {
+      if (models[id]?.group === key) selected[key] = id;
+    }
+  }
+}
+async function saveSettings() {
+  const data = JSON.stringify({...settings, selected: settings.remember ? selected : {}});
+  try {
+    if (shared) {
+      localStorage.setItem("orange-settings", data);
+      return true;
+    }
+    const res = await fetch("/", {method: "POST", headers: {"X-Workbench": "settings"}, body: data});
+    if (!res.ok) throw Error();
+    return true;
+  } catch {
+    $("release-note").textContent = tr("设置未保存，请检查存储权限。");
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => { $("release-note").textContent = ""; }, 4000);
+  }
+}
+
+const dialog = $("preferences");
+$("settings").onclick = () => {
+  $("language").value = settings.language;
+  $("remember-model").checked = settings.remember;
+  $("idle").value = settings.idle;
+  dialog.showModal();
+};
+$("cancel-settings").onclick = () => dialog.close();
+$("settings-form").onsubmit = (event) => {
+  event.preventDefault();
+  const changed = settings.language !== $("language").value;
+  settings.language = $("language").value;
+  settings.remember = $("remember-model").checked;
+  settings.idle = Number($("idle").value);
+  dialog.close();
+  saveSettings();
+  if (changed) {
+    translatePage();
+    {
+      const advanced = $("advanced").open;
+      const loop = $("clip-loop")?.checked;
+      selectGroup(group);
+      $("advanced").open = advanced;
+      if ($("clip-loop")) $("clip-loop").checked = loop;
+    }
+  }
+  paintModel();
+};
+
+function element(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = tr(text);
+  return el;
+}
+function timeLabel(s) {
+  return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+}
+function paint() {
+  drawWave($("wave"), peaks, player.duration ? player.currentTime / player.duration : 0);
+}
+function drawWave(c, samples, fraction) {
+  const d = window.devicePixelRatio || 1,
+    w = Math.max(1, c.clientWidth),
+    h = c.clientHeight;
+  c.width = w * d;
+  c.height = h * d;
+  const ctx = c.getContext("2d");
+  ctx.scale(d, d);
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "#385345";
+  ctx.beginPath();
+  for (let x = 0; x < w; x += 24) {
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+  }
+  for (let y = (h / 2) % 24; y < h; y += 24) {
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+  }
+  ctx.stroke();
+  ctx.strokeStyle = "#719178";
+  ctx.beginPath();
+  ctx.moveTo(0, h / 2);
+  ctx.lineTo(w, h / 2);
+  ctx.stroke();
+  if (!samples) return;
+  const bars = Math.floor(w / 3);
+  for (let i = 0; i < bars; i++) {
+    const v = samples[Math.floor((i / bars) * samples.length)] * h * 0.45;
+    ctx.fillStyle = i / bars < fraction ? "#e4ffc5" : "#99d5a1";
+    ctx.fillRect(i * 3, h / 2 - v, 2, Math.max(v * 2, 1));
+  }
+}
+function getPeaks(buffer) {
+  const result = new Float32Array(640);
+  for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+    const data = buffer.getChannelData(channel);
+    for (let i = 0; i < data.length; i++) {
+      const bin = Math.floor(i * result.length / data.length);
+      result[bin] = Math.max(result[bin], Math.abs(data[i]));
+    }
+  }
+  const max = Math.max(...result, 0.01);
+  return result.map(x => x / max);
+}
+async function waveform(url) {
+  const ticket = ++waveVersion;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return;
+    const bytes = await response.arrayBuffer();
+    const context = new OfflineAudioContext(1, 1, 24000);
+    const buffer = await context.decodeAudioData(bytes);
+    if (ticket === waveVersion) {
+      peaks = getPeaks(buffer);
+      paint();
+    }
+  } catch {
+    /* Native playback remains available when Web Audio cannot decode. */
+  }
+}
+// F5 edits use the same two centisecond values for the controls, playback and form.
+let clip, audioContext;
+function mountClip() {
+  const audioFiles = filesByGroup[group];
+  const fileInput = $("in-source"), audio = fileInput.closest(".field").querySelector("audio");
+  const panel = $("clip-template").content.firstElementChild.cloneNode(true);
+  fileInput.closest(".field").after(panel);
+  const track = $("clip-track"), tools = $("clip-tools"), hint = $("clip-hint");
+  const start = $("in-start"), end = $("in-end"), loop = $("clip-loop");
+  const original = $("play-original"), preview = $("play-clip");
+  const handles = [$("clip-start"), $("clip-end")];
+  let buffer, total, left, right, node, mode, offset, since, frame, position = 0;
+  const seconds = ticks => (ticks / 100).toFixed(2);
+  const percent = ticks => (100 * ticks / total) + "%";
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+  function cursor(time) {
+    position = time;
+    $("clip-position").textContent = seconds(time);
+    $("clip-cursor").style.left = percent(time);
+  }
+  function stop() {
+    cancelAnimationFrame(frame);
+    if (node) {
+      node.onended = null;
+      node.stop();
+      node = null;
+    }
+    mode = null;
+    original.classList.remove("playing");
+    preview.classList.remove("playing");
+    original.textContent = tr("播放原声");
+    preview.textContent = tr("试听选区");
+  }
+  function tick() {
+    const time = offset + (audioContext.currentTime - since) * 100;
+    cursor(node.loop ? left + (time - left) % (right - left) : Math.min(time, mode === preview ? right : total));
+    frame = requestAnimationFrame(tick);
+  }
+  function play(button) {
+    stop();
+    player.pause();
+    audioContext ??= new AudioContext();
+    audioContext.resume();
+    mode = button;
+    const selected = mode === preview, limit = selected ? right : total;
+    offset = selected ? left : position >= total - 1 ? 0 : position;
+    node = audioContext.createBufferSource();
+    node.buffer = buffer;
+    node.connect(audioContext.destination);
+    node.loop = selected && loop.checked;
+    node.loopStart = left / 100;
+    node.loopEnd = right / 100;
+    node.onended = () => { stop(); cursor(selected ? limit : 0); };
+    since = audioContext.currentTime;
+    if (node.loop) node.start(since, offset / 100);
+    else node.start(since, offset / 100, (limit - offset) / 100);
+    mode.classList.add("playing");
+    mode.textContent = selected ? tr("停止试听") : tr("暂停原声");
+    tick();
+  }
+  original.onclick = () => mode === original ? stop() : play(original);
+  preview.onclick = () => mode === preview ? stop() : play(preview);
+  loop.onchange = () => { if (mode === preview) play(preview); };
+
+  function range(a, b, writeInputs = true) {
+    left = a;
+    right = b;
+    if (writeInputs) {
+      start.value = seconds(a);
+      end.value = seconds(b);
+    }
+    start.max = seconds(total - 5);
+    end.max = seconds(total);
+    preview.disabled = false;
+    end.setCustomValidity("");
+    $("clip-span").style.left = percent(a);
+    $("clip-span").style.width = percent(b - a);
+    $("clip-length").textContent = seconds(b - a) + " " + tr("秒");
+    handles.forEach((handle, i) => {
+      handle.style.left = percent(i ? b : a);
+      handle.setAttribute("aria-valuenow", seconds(i ? b : a));
+      handle.setAttribute("aria-valuemin", seconds(i ? a + 5 : 0));
+      handle.setAttribute("aria-valuemax", seconds(i ? total : b - 5));
+    });
+    if (mode === preview) play(preview);
+  }
+  function adjust(i, time) {
+    if (i === 0) range(clamp(time, 0, right - 5), right);
+    else range(left, clamp(time, left + 5, total));
+  }
+  [start, end].forEach((input, i) => {
+    const field = input.closest(".field");
+    field.querySelector(".hint")?.remove();
+    const row = element("div", "clip-time"), mark = element("button", "", i ? tr("设为终点") : tr("设为起点"));
+    mark.type = "button";
+    mark.title = tr("使用当前播放位置");
+    mark.hidden = true;
+    mark.onclick = () => {
+      const t = Math.round(position);
+      // Marking in beyond the old selection starts a new interval.
+      if (!i && t > right - 5) range(Math.min(t, total - 5), total);
+      else if (i && t < left + 5) range(0, Math.max(5, t));
+      else adjust(i, t);
+    };
+    field.append(row);
+    row.append(input, mark);
+    $("clip-times").append(field);
+    input.oninput = () => {
+      if (!buffer) return;
+      const a = Math.round(start.valueAsNumber * 100), b = Math.round(end.valueAsNumber * 100);
+      end.setCustomValidity(b - a < 5 ? tr("终点需比起点至少晚 0.05 秒。") : "");
+      if (!start.validity.valid || !end.validity.valid) {
+        if (mode === preview) stop();
+        preview.disabled = true;
+        return;
+      }
+      range(a, b, false);
+    };
+    handles[i].onkeydown = e => {
+      const step = e.shiftKey ? 10 : 1, value = i ? right : left;
+      const next = {ArrowLeft: value - step, ArrowRight: value + step, Home: 0, End: total}[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      adjust(i, next);
+    };
+  });
+
+  track.onpointerdown = e => {
+    if (!e.isPrimary || e.button !== 0) return;
+    const box = track.getBoundingClientRect();
+    const at = x => clamp(Math.round((x - box.left) * total / box.width), 0, total);
+    const anchor = at(e.clientX);
+    let i = handles.indexOf(e.target), moved = false;
+    if (i >= 0 && Math.max(Math.abs(anchor - left), Math.abs(anchor - right)) * box.width / total < 12)
+      i = e.clientY < box.top + box.height / 2 ? 0 : 1;
+    const resume = mode === preview;
+    if (resume) stop();
+    track.setPointerCapture(e.pointerId);
+    track.onpointermove = ev => {
+      if (ev.pointerId !== e.pointerId || (!moved && Math.abs(ev.clientX - e.clientX) < 2)) return;
+      moved = true;
+      const t = at(ev.clientX);
+      if (i >= 0) adjust(i, t);
+      else if (Math.abs(t - anchor) >= 5) range(Math.min(anchor, t), Math.max(anchor, t));
+    };
+    track.onpointerup = ev => {
+      if (ev.pointerId !== e.pointerId) return;
+      if (i < 0 && !moved) {
+        cursor(anchor);
+        if (mode === original) play(original);
+      } else if (resume) play(preview);
+    };
+    track.onlostpointercapture = () => { track.onpointermove = track.onpointerup = null; };
+  };
+
+  const emptyHint = hint.textContent;
+  const marks = panel.querySelectorAll(".clip-time button");
+  function load() {
+    stop();
+    const file = fileInput.files[0];
+    buffer = null;
+    audio.hidden = tools.hidden = true;
+    marks.forEach(b => b.hidden = true);
+    fileInput.setCustomValidity("");
+    end.setCustomValidity("");
+    start.max = "29.98";
+    end.max = "30";
+    hint.textContent = emptyHint;
+    if (!file) return;
+    // A source can also be replaced from the Seed-VC tab.
+    if (!audioFiles.source.hasRange) {
+      start.value = "0";
+      end.value = "1";
+      audioFiles.source.hasRange = true;
+    }
+    hint.textContent = tr("正在读取原声…");
+    const active = () => panel.isConnected && fileInput.files[0] === file;
+    function reject(message) {
+      hint.textContent = message;
+      fileInput.setCustomValidity(message);
+    }
+    if (file.size > 48 * 1024 ** 2) return reject(tr("请选择小于 48 MB 的原声。"));
+    const durationHint = tr("请选择 0.2 到 30 秒的原声。");
+    async function decode() {
+      audio.onloadedmetadata = audio.onerror = null;
+      if (!active()) return;
+      if (Number.isFinite(audio.duration) && audio.duration > 30.1) return reject(durationHint);
+      try {
+        const decoded = await new OfflineAudioContext(1, 1, 48000).decodeAudioData(await file.arrayBuffer());
+        if (!active()) return;
+        if (decoded.duration < 0.2 || decoded.duration > 30.001) return reject(durationHint);
+        buffer = decoded;
+      } catch {
+        if (active()) {
+          audio.hidden = false;
+          hint.textContent = tr("浏览器无法绘制波形。可手填秒数，或转成 30 秒内的 WAV 再试。");
+        }
+        return;
+      }
+      total = Math.floor(buffer.duration * 100 + 1e-6);
+      const a = Math.round(start.valueAsNumber * 100), b = Math.round(end.valueAsNumber * 100);
+      if (a >= 0 && a + 5 <= b && b <= total) range(a, b);
+      else range(0, Math.min(100, total));
+      tools.hidden = false;
+      marks.forEach(b => b.hidden = false);
+      $("clip-total").textContent = seconds(total);
+      cursor(0);
+      drawWave($("clip-wave"), getPeaks(buffer), 0);
+      hint.textContent = tr("点击波形定位，拖动框选或调整两端。可边听原声边标记起止点。");
+    }
+    audio.onloadedmetadata = audio.onerror = decode;
+    audio.load();
+  }
+  fileInput.addEventListener("change", load);
+  if (fileInput.files.length) load();
+  return {stop};
+}
+
+function draftKey() {
+  if (model.startsWith("ace-")) return "music";
+  if (model === "f5-ja") return "f5";
+  return models[model].group === "speak" ? "speak" : model;
+}
+function remember() {
+  if (!model) return;
+  const key = draftKey();
+  drafts[key] ??= {};
+  for (const f of models[model].fields) {
+    const input = $("in-" + f.key);
+    if (input && f.type !== "audio") drafts[key][f.key] = input.value;
+  }
+}
+function assignFile(input, file) {
+  const data = new DataTransfer();
+  data.items.add(file);
+  input.files = data.files;
+  input.dispatchEvent(new Event("change"));
+}
+function field(f, previous) {
+  const box = element("div", "field"),
+    id = "in-" + f.key,
+    label = element("label", "label", f.label);
+  label.htmlFor = id;
+  box.append(label);
+  if (f.type === "audio") {
+    const audioFiles = filesByGroup[group] ??= {};
+    const drop = element("label", "drop"),
+      icon = element("span", "upload-icon", "↑"),
+      name = element("span", "", "选择或拖入音频");
+    const input = element("input");
+    input.type = "file";
+    input.accept = "audio/*,.m4a,.flac,.ogg,.aif,.aiff";
+    input.id = id;
+    input.name = f.key;
+    input.required = true;
+    drop.htmlFor = id;
+    drop.append(icon, name, input);
+    box.append(drop);
+    const audio = element("audio", "preview");
+    audio.controls = true;
+    audio.hidden = true;
+    audio.preload = "metadata";
+    box.append(audio);
+    input.addEventListener("change", () => {
+      const file = input.files[0];
+      const old = audioFiles[f.key];
+      if (old?.file !== file) {
+        audio.removeAttribute("src");
+        audio.load();
+        if (old) URL.revokeObjectURL(old.url);
+        audioFiles[f.key] = file && { file, url: URL.createObjectURL(file) };
+      }
+      if (!file) {
+        name.textContent = tr("选择或拖入音频");
+        audio.removeAttribute("src");
+        audio.hidden = true;
+        return;
+      }
+      name.textContent = file.name;
+      audio.src = audioFiles[f.key].url;
+      audio.hidden = false;
+      $("error").textContent = "";
+    });
+    drop.ondragover = (e) => {
+      e.preventDefault();
+      drop.classList.add("over");
+    };
+    drop.ondragleave = () => drop.classList.remove("over");
+    drop.ondrop = (e) => {
+      e.preventDefault();
+      drop.classList.remove("over");
+      if (e.dataTransfer.files[0]) {
+        assignFile(input, e.dataTransfer.files[0]);
+      }
+    };
+    if (audioFiles[f.key]) assignFile(input, audioFiles[f.key].file);
+  } else {
+    const input = element(f.type === "select" ? "select" : f.type === "text" ? "textarea" : "input");
+    input.id = id;
+    input.name = f.key;
+    input.required = !f.optional;
+    if (f.type === "select")
+      for (const [val, text] of f.options) {
+        const opt = element("option", "", text);
+        opt.value = val;
+        input.append(opt);
+      }
+    if (f.type === "text") {
+      input.placeholder = tr(f.placeholder);
+      input.maxLength = f.limit || 600;
+      input.rows = 2;
+    }
+    if (f.type === "number") {
+      input.type = "number";
+      input.min = f.min;
+      input.max = f.max;
+      input.step = f.step;
+    }
+    input.value = previous ?? f.default;
+    box.append(input);
+  }
+  if (f.hint) box.append(element("p", "hint", f.hint));
+  return box;
+}
+function enabled(id) {
+  return inventory[id]?.state === "ready" && !settings.disabled.includes(id);
+}
+function inventoryRow(id, manage) {
+  const info = inventory[id], m = models[id];
+  const row = element("div", "model-row");
+  const detail = element("div", "details");
+  detail.append(element("strong", "", tr(m.group === "score" ? "自动扒谱" : groups[m.group][0]) + " · " + tr(m.name)));
+  const status = info.state === "missing" ? "未安装" : info.state === "broken" ? "文件不完整" : enabled(id) ? "已启用" : "已停用";
+  const low = gpu.memory && gpu.memory < info.vram;
+  detail.append(element("small", info.state === "broken" || low ? "warning" : "",
+    tr(status) + " · " + info.size + " GB · " + tr("建议显存") + " " + info.vram + " GB · v" + info.version + "+"));
+  detail.append(element("small", "", info.archive));
+  row.append(detail);
+  if (manage && info.state === "ready") {
+    const verify = element("button", "secondary", "校验");
+    verify.onclick = () => scan(id);
+    const toggle = element("input");
+    toggle.type = "checkbox";
+    toggle.checked = enabled(id);
+    toggle.setAttribute("role", "switch");
+    toggle.setAttribute("aria-label", tr(m.name));
+    toggle.onchange = async () => {
+      const before = settings.disabled;
+      settings.disabled = toggle.checked ? before.filter(k => k !== id) : [...before, id];
+      if (!(await saveSettings())) settings.disabled = before;
+      refreshModels();
+    };
+    const holder = element("label", "setting");
+    holder.append(toggle);
+    row.append(verify, holder);
+  }
+  return row;
+}
+function refreshModels() {
+  $("inventory").replaceChildren(...Object.keys(models).map(id => inventoryRow(id, true)));
+  selectGroup(group);
+}
+async function scan(id) {
+  const message = $("scan-info");
+  message.textContent = tr(id ? "正在校验，请稍候…" : "正在扫描…");
+  const buttons = $("library").querySelectorAll(".model-row button, #rescan");
+  buttons.forEach(b => b.disabled = true);
+  try {
+    inventory = await control(id ? "verify" : "inventory", id);
+    refreshModels();
+    message.textContent = tr(!id ? "扫描完成" : inventory[id].state === "ready" ? "校验通过" : "请重新解压该模型。");
+  } catch {
+    message.textContent = tr("操作失败，请稍后重试。");
+  } finally {
+    buttons.forEach(b => b.disabled = false);
+  }
+}
+document.querySelectorAll(".manage").forEach(btn => btn.onclick = () => {
+  if (dialog.open) dialog.close();
+  $("library").showModal();
+  scan();
+});
+$("library-close").onclick = () => $("library").close();
+$("rescan").onclick = () => scan();
+$("folder").onclick = async () => {
+  try {
+    if (await control("folder")) return;
+  } catch {}
+  $("scan-info").textContent = tr("请打开工作台目录下的 models 文件夹。");
+};
+$("accept").onclick = async () => {
+  settings.aceTerms = true;
+  if (!(await saveSettings())) settings.aceTerms = false;
+  selectGroup(group);
+};
+
+function changeModel(next) {
+  remember();
+  clip?.stop();
+  document.querySelectorAll(".preview").forEach((audio) => audio.pause());
+  model = next;
+  score.refresh();
+  if (!next) {
+    clip = null;
+    $("inputs").replaceChildren();
+    $("advanced-inputs").replaceChildren();
+    return;
+  }
+  selected[group] = next;
+  $("model").value = model;
+  $("meta").textContent = tr(models[model].meta);
+  $("intro").textContent = tr(models[model].intro);
+  $("inputs").replaceChildren();
+  $("advanced-inputs").replaceChildren();
+  $("advanced").open = false;
+  $("error").textContent = "";
+  const draft = drafts[draftKey()];
+  for (const f of models[model].fields)
+    $(f.advanced ? "advanced-inputs" : "inputs").append(field(f, draft?.[f.key]));
+  clip = (model === "f5" || model === "f5-ja") ? mountClip() : null;
+  paintModel();
+}
+function selectGroup(next) {
+  group = next;
+  for (const link of document.querySelectorAll("nav a"))
+    link.setAttribute("aria-current", String(link.hash === "#" + next));
+  $("clone-link").hidden = next !== "voice";
+  $("title").textContent = tr(groups[next][0]);
+  $("subtitle").textContent = tr(groups[next][1]);
+  $("model").replaceChildren();
+  const ids = Object.keys(models).filter(k => models[k].group === next);
+  for (const id of ids.filter(enabled)) {
+    const m = models[id];
+    const opt = element("option", "", m.name);
+    opt.value = id;
+    $("model").append(opt);
+  }
+  const missing = !$("model").value;
+  const consent = next === "music" && !missing && !settings.aceTerms;
+  $("music-credit").hidden = next !== "music";
+  $("consent").hidden = !consent;
+  $("no-model").hidden = !missing;
+  $("workspace").hidden = $("example").hidden = missing || consent;
+  $("choices").replaceChildren(...(missing ? ids.map(id => inventoryRow(id, false)) : []));
+  changeModel(consent ? "" : enabled(selected[next]) ? selected[next] : $("model").value);
+  renderResult();
+}
+const loadStatus = $("load-status");
+let resident = {}, checking = false;
+
+function currentTask() {
+  return group === "music" && working.score ? tasks.score : tasks[group];
+}
+function paintModel() {
+  const task = currentTask();
+  const active = task && ["loading", "running"].includes(task.state);
+  const ready = resident.model === model && resident.state === "ready";
+  let label = score.needsSong() ? tr("上传歌曲后开始扒谱，首次加载可能较慢。") : tr("提交任务后加载，首次加载可能较慢。");
+  if (active) {
+    label = tr(task.state === "loading" ? "正在加载模型" : "正在推理") + " · " + models[task.model].name;
+  } else if (ready && !score.needsSong()) label = tr("模型已就绪，可直接复用。");
+  loadStatus.dataset.state = active ? task.state : ready && !score.needsSong() ? "ready" : "empty";
+  loadStatus.textContent = label;
+}
+async function control(action, target) {
+  const headers = {"X-Workbench": action};
+  if (target) headers["X-Model"] = target;
+  const res = await fetch("/", {method: "POST", headers, body: ""});
+  if (!res.ok) throw Error();
+  return res.json();
+}
+async function checkModel() {
+  if (checking || releasing || document.hidden) return;
+  checking = true;
+  try {
+    const state = await control("status");
+    if (releasing) return;
+    resident = state;
+    if (activeTask && state.model === activeTask.model && ["loading", "running"].includes(state.state)) {
+      activeTask.state = state.state;
+      if (activeTask === currentTask()) renderResult();
+    }
+    updateRelease();
+  } catch {
+    resident = {};
+    updateRelease();
+  } finally {
+    checking = false;
+  }
+}
+document.addEventListener("visibilitychange", checkModel);
+setInterval(checkModel, 4000);
+
+const release = $("release");
+let releasing = false, noteTimer;
+function updateRelease() {
+  paintModel();
+  release.disabled = ["loading", "running"].includes(resident.state) || releasing || Object.values(working).some(Boolean) || Boolean(gpu.error);
+}
+release.onclick = async () => {
+  releasing = true;
+  updateRelease();
+  release.textContent = tr("释放中…");
+  const note = $("release-note");
+  clearTimeout(noteTimer);
+  note.textContent = "";
+  try {
+    const state = await control("release");
+    if (state !== "busy") {
+      resident = {};
+    }
+    note.textContent = {
+      released: tr("已卸载模型，显存已释放。"),
+      empty: tr("工作台当前没有加载模型。"),
+      busy: tr("有任务正在处理，请完成后再释放。"),
+    }[state];
+  } catch {
+    note.textContent = tr("释放失败，请检查工作台连接。");
+  } finally {
+    releasing = false;
+    release.textContent = tr("释放显存");
+    updateRelease();
+    noteTimer = setTimeout(() => { note.textContent = ""; }, 3500);
+  }
+};
+
+function renderResult() {
+  updateRelease();
+  const t = currentTask(),
+    state = t?.state || "idle";
+  const scoreTask = group === "music" && working.score;
+  const transcribing = scoreTask && t.model === "sheetsage2";
+  const progress = {
+    preparing: tr("准备中"),
+    loading: tr("加载中"),
+    queued: tr("等待 GPU"),
+    running: tr("推理中"),
+    done: tr("已完成"),
+    error: tr("失败"),
+    idle: tr("待生成"),
+  }[state];
+  $("status").textContent = progress;
+  if (scoreTask) score.progress(progress, state);
+  $("generate").disabled = Boolean(!model || working[group] || gpu.error || score.blocked());
+  $("generate").textContent = working[group] ? progress + "…" : tr(groups[group][2]);
+  const title =
+    state === "done"
+      ? tr(models[t.model]?.name) || tr("生成结果")
+      : {
+          queued: tr("已加入队列"),
+          preparing: tr("正在准备素材"),
+          loading: tr("正在加载模型"),
+          running: tr(scoreTask ? (transcribing ? "正在扒谱" : "正在写谱") : "正在推理"),
+          error: tr("生成未完成"),
+          idle: tr("等待生成"),
+        }[state];
+  $("result-title").textContent = title;
+  const rate = state === "done" ? (t.sample_rate / 1000).toFixed(2).replace(/\.?0+$/, "") + " kHz" : "";
+  $("result-note").textContent = {
+    queued: tr("任务将依序使用 GPU。"),
+    preparing: tr("正在校验素材和参数。"),
+    loading: tr("首次加载或切换模型可能较慢，请稍候。"),
+    running: tr(scoreTask ? (transcribing ? "正在分析旋律与和弦…" : "正在根据描述写谱。") : "已加载模型，正在生成音频。"),
+    done: t
+      ? `WAV · ${rate} · ${t.duration} ${tr("秒")}${t.elapsed != null ? " · " + tr("耗时") + " " + t.elapsed + " " + tr("秒") : ""}`
+      : "",
+    error: message(t?.error) || tr("请重试。"),
+    idle: tr(shared ? "生成后可以试听，请在关闭页面前下载 WAV。" : "生成后可在这里试听，WAV 会自动保存在 output 文件夹。"),
+  }[state];
+  if (t?.reused) $("result-note").append(" · " + tr("已复用模型"));
+  if (t?.seed != null) $("result-note").append(" · Seed " + t.seed);
+  if (state === "done") $("result-note").append(" · " +
+    (shared ? tr("关闭页面前请下载 WAV") : tr("已保存至") + " output/" + t.filename));
+  const url = state === "done" ? t.url : "";
+  if (player.dataset.url !== url) {
+    player.pause();
+    player.removeAttribute("src");
+    player.load();
+    player.dataset.url = url;
+    peaks = null;
+    waveVersion++;
+    paint();
+    if (url) {
+      player.src = url;
+      waveform(url);
+    }
+  }
+  player.hidden = !url;
+  $("download").hidden = !url;
+  if (url) {
+    $("download").href = url;
+    $("download").download = t.filename;
+  }
+  $("right-time").textContent = url ? timeLabel(t.duration) : "--:--";
+}
+let queue = Promise.resolve();
+let activeTask;
+async function submit(task, body, headers = {}) {
+  activeTask = task;
+  task.state = "preparing";
+  if (task === currentTask()) renderResult();
+  const timer = setInterval(checkModel, 500);
+  try {
+    if (musicKey) headers["X-Music-Key"] = musicKey;
+    if (shared && settings.aceTerms) headers["X-ACE-Terms"] = "accepted";
+    return await fetch("/", {method: "POST", body, headers});
+  } finally {
+    clearInterval(timer);
+    activeTask = null;
+  }
+}
+$("form").onsubmit = async (e) => {
+  e.preventDefault();
+  const g = group, m = model;
+  if (!m || working[g] || gpu.error) return;
+  clip?.stop();
+  const body = new FormData(e.currentTarget);
+  body.set("model", m);
+  if (score.blocked()) return;
+  score.apply(body);
+  working[g] = true;
+  if (g === "music") score.refresh();
+  if (tasks[g]?.url) URL.revokeObjectURL(tasks[g].url);
+  tasks[g] = {state: "queued", model: m};
+  $("error").textContent = "";
+  renderResult();
+  queue = queue.then(async () => {
+    try {
+      const res = await submit(tasks[g], body);
+      if (!res.ok) throw Error(await res.text());
+      const seed = res.headers.get("X-Seed");
+      tasks[g] = {
+        state: "done", model: m, url: URL.createObjectURL(await res.blob()),
+        filename: res.headers.get("X-Wav"), sample_rate: Number(res.headers.get("X-Rate")),
+        duration: Number(res.headers.get("X-Duration")), elapsed: Number(res.headers.get("X-Elapsed")),
+        seed: seed ? Number(seed) : null, reused: res.headers.get("X-Reused") === "1",
+      };
+    } catch (err) {
+      tasks[g] = {state: "error", model: m, error: err instanceof TypeError ? tr("请确认启动窗口仍在运行。") : err.message};
+    } finally {
+      working[g] = false;
+      if (group === g && g === "music") score.refresh();
+      checkModel();
+      updateRelease();
+      if (group === g) renderResult();
+    }
+  });
+};
+$("example").onclick = async () => {
+  const m = model,
+    btn = $("example");
+  btn.disabled = true;
+  try {
+    for (const f of models[m].fields.filter((f) => f.type === "audio")) {
+      const lang = f.key === "reference" && group === "voice" ? "en" : "zh";
+      const r = await fetch("/basic_ref_" + lang + ".wav");
+      if (!r.ok) throw Error(tr("示例素材暂不可用。"));
+      const file = new File([await r.blob()], tr("示例对白-") + lang + ".wav", { type: "audio/wav" });
+      if (model !== m) return;
+      assignFile($("in-" + f.key), file);
+    }
+    const demo = {
+      caption: "Warm jazz trio, clear piano melody, upright bass and soft brushed drums, relaxed mood, 85 BPM.",
+      lyrics: "", duration_sec: "30",
+      after: m === "f5-ja" ? "こんにちは、今日はいい天気ですね。" : "对，这就是我，万人敬仰的太白金星。",
+      start: "4.26",
+      end: "6.26",
+      text: settings.language === "en" ? "Let’s meet in the conference room at three this afternoon." : "今天是周四，我们下午三点在会议室见。",
+      ref_text: "对，这就是我，万人敬仰的太乙真人。",
+    };
+    for (const [key, value] of Object.entries(demo)) {
+      if ($("in-" + key)) $("in-" + key).value = value;
+    }
+  } catch (e) {
+    $("error").textContent = message(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+};
+$("model").onchange = (e) => {
+  changeModel(e.target.value);
+  if (settings.remember) saveSettings();
+};
+function openLinkedGroup() {
+  const next = location.hash.slice(1);
+  if (Object.keys(models).length) selectGroup(Object.hasOwn(groups, next) ? next : "speak");
+}
+window.addEventListener("hashchange", () => {
+  openLinkedGroup();
+});
+player.onplay = () => { clip?.stop(); score.stop(); };
+player.ontimeupdate = () => {
+  $("left-time").textContent = timeLabel(player.currentTime || 0);
+  paint();
+};
+$("wave").onclick = (e) => {
+  if (player.duration) player.currentTime = (player.duration * e.offsetX) / e.currentTarget.clientWidth;
+};
+window.addEventListener("resize", paint);
+if (gpu.error) document.querySelector(".host").classList.add("offline");
+if (gpu.memory && gpu.memory <= 8) {
+  if (gpu.memory < 6) selected.voice = "seed-v1";
+  selected.speak = "qwen-0.6B-custom";
+  selected.tts = "qwen-0.6B";
+}
+if (gpu.memory >= 12) selected.music = "ace-q8";
+restoreModels();
+translatePage();
+openLinkedGroup();
+checkModel();

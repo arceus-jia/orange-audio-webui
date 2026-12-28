@@ -1,0 +1,4 @@
+-r requirements-common.txt
+transformers==4.46.3
+librosa==0.10.2
+munch==4.0.0

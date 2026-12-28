@@ -1,0 +1,103 @@
+import unittest
+import sys
+from tempfile import TemporaryDirectory
+from pathlib import Path
+from shutil import copyfile
+
+app = Path(__file__).resolve().parents[1]/'app'
+sys.path.insert(0,str(app))
+import worker
+from launch import preferences
+
+class TestInputs(unittest.TestCase):
+    def test_catalog(self):
+        self.assertEqual(set(worker.CATALOG),{'f5','f5-ja','seed-v1','seed-v2','qwen-0.6B','qwen-1.7B',
+                                             'qwen-0.6B-custom','qwen-1.7B-custom','ace-q4','ace-q8','sheetsage2'})
+        with self.assertRaises(worker.InputError):worker.validate({'model':'dots'})
+
+    def test_preferences(self):
+        saved = dict(edit='f5-ja', speak='f5', tts='dots')
+        actual = preferences(dict(selected=saved, wait=800, auto=False, idle=0, text='private'))
+        self.assertEqual(actual, dict(disabled=[], aceTerms=False, language="zh", remember=True, idle=0, selected={'edit':'f5-ja'}))
+        defaults = preferences(dict(remember=False, selected=saved, idle=-5, wait=999))
+        self.assertEqual((defaults['selected'], defaults['idle']), ({}, 10))
+
+        legacy = preferences(dict(auto=True, wait=0, language="en"))
+        self.assertEqual(legacy, preferences(dict(language="en")))
+
+    def test_score_modes(self):
+        base = dict(model="ace-q4", caption="Jazz")
+        abc = "X:1\nK:C\nC D E F|"
+        self.assertEqual(worker.validate(dict(base, music_mode="score", abc=abc))["abc"], abc)
+        self.assertTrue(worker.validate(dict(base, music_mode="compose"))["compose"])
+        for raw in ["", "C D E F", abc + "\n" + abc, abc + "</abc>"]:
+            with self.assertRaises(worker.InputError):
+                worker.validate(dict(base, music_mode="score", abc=raw))
+
+    def test_form(self):
+        self.assertEqual(worker.validate(dict(model='f5', after='好', seed='0'))['seed'],0)
+        self.assertEqual(worker.validate(dict(model='qwen-1.7B', text='你好'))['ref_text'],'')
+        for model,params in [('qwen-0.6B', {'text':'   '}), ('seed-v1',{'length':'nan'}),
+                             ('seed-v2',{'style':'invalid'}),('f5',{'after':'你好','steps':'9.1'})]:
+            with self.assertRaises(worker.InputError):worker.validate(dict(model=model,**params))
+
+    def test_custom_voice(self):
+        for size in ('0.6B', '1.7B'):
+            model = 'qwen-' + size + '-custom'
+            form = dict(model=model, text='你好', instruct='语气轻松')
+            params = worker.validate(form)
+            self.assertEqual(params['speaker'], 'Vivian')
+            self.assertEqual(params.get('instruct'), '语气轻松' if size == '1.7B' else None)
+            with TemporaryDirectory() as tmp:
+                worker.prepare(Path(tmp), params)
+            for invalid in (dict(speaker='invalid'), dict(text='  ')):
+                with self.assertRaises(worker.InputError):
+                    worker.validate({**form, **invalid})
+
+    def test_music(self):
+        for name in ("ace-q4", "ace-q8"):
+            p = worker.validate({"model":name,"caption":"Piano","lyrics":"","duration_sec":"15","seed":"0"})
+            self.assertEqual((p["duration_sec"],p["seed"]), (15,0))
+            for bad in [{"duration_sec": "1"}, {"lyrics": "a"*3001}, {"caption": " "}, {"seed":"1.3"}]:
+                with self.assertRaises(worker.InputError):
+                    worker.validate({"model":name, "caption":"jazz", **bad})
+
+    def test_inventory(self):
+        import library
+        from unittest.mock import patch
+        import hashlib
+        self.assertEqual(library.MODELS.keys(), worker.CATALOG.keys())
+        with TemporaryDirectory() as tmp, patch.object(library, "ROOT", Path(tmp)):
+            path=Path(tmp)/"models/ace/demo"
+            path.parent.mkdir(parents=True)
+            with patch.dict(library.MODELS["ace-q4"], files=["ace/demo"]), patch.dict(
+                library.FILES, {"ace/demo": [3, hashlib.sha256(b'abc').hexdigest()]}):
+                self.assertEqual(library.inspect_model("ace-q4")["state"],"missing")
+                path.write_bytes(b"x")
+                self.assertEqual(library.inspect_model("ace-q4")["state"],"broken")
+                path.write_bytes(b"abc")
+                self.assertEqual(library.inspect_model("ace-q4",True)["state"],"ready")
+                self.assertFalse(library.available("ace-q4",preferences({})))
+                self.assertTrue(library.available("ace-q4",preferences(dict(aceTerms=True))))
+                self.assertFalse(library.available("ace-q4",preferences(dict(aceTerms=True,disabled=["ace-q4"]))))
+                path.write_bytes(b"bad")
+                self.assertEqual(library.inspect_model("ace-q4",True)["state"],"broken")
+                path.unlink()
+                self.assertEqual(library.inspect_model("ace-q4")["state"],"missing")
+
+    def test_clip(self):
+        for model,a,b in [('f5',1.1,1.11),('f5',5,4),('f5-ja',1,10)]:
+            with TemporaryDirectory() as tmp:
+                job=Path(tmp)
+                copyfile(app/'web/basic_ref_zh.wav',job/'source.input')
+                with self.assertRaisesRegex(worker.InputError,'选区'):
+                    worker.prepare(job,dict(model=model,start=a,end=b))
+
+    def test_audio(self):
+        with TemporaryDirectory() as tmp:
+            job=Path(tmp)
+            (job/'source.input').write_bytes(b'not audio')
+            with self.assertRaisesRegex(worker.InputError,'无法读取'):
+                worker.prepare(job,dict(model='f5',start=1,end=2))
+
+if __name__=='__main__':unittest.main()

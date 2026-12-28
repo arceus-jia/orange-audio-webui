@@ -1,0 +1,823 @@
+{
+  "qwen-1.7B-custom": {
+    "group": "speak",
+    "name": "Qwen3-TTS 1.7B CustomVoice",
+    "meta": "9 种音色 · 支持语气指令",
+    "intro": "可用一句话描述语气、情绪或语速。留空时自然朗读。",
+    "fields": [
+      {
+        "key": "text",
+        "label": "要生成的台词",
+        "type": "text",
+        "placeholder": "输入要朗读的内容",
+        "hint": "",
+        "optional": false,
+        "advanced": false,
+        "default": ""
+      },
+      {
+        "key": "speaker",
+        "label": "预设音色",
+        "type": "select",
+        "options": [
+          [
+            "Vivian",
+            "Vivian · 明亮女声（普通话）"
+          ],
+          [
+            "Serena",
+            "Serena · 温柔女声（普通话）"
+          ],
+          [
+            "Uncle_Fu",
+            "Uncle Fu · 浑厚男声（普通话）"
+          ],
+          [
+            "Dylan",
+            "Dylan · 清朗男声（北京话）"
+          ],
+          [
+            "Eric",
+            "Eric · 活泼男声（四川话）"
+          ],
+          [
+            "Ryan",
+            "Ryan · 节奏鲜明的男声（英语）"
+          ],
+          [
+            "Aiden",
+            "Aiden · 阳光男声（美式英语）"
+          ],
+          [
+            "Ono_Anna",
+            "Ono Anna · 俏皮女声（日语）"
+          ],
+          [
+            "Sohee",
+            "Sohee · 温暖女声（韩语）"
+          ]
+        ],
+        "default": "Vivian",
+        "hint": "括号内是音色擅长的语言或方言。",
+        "advanced": false
+      },
+      {
+        "key": "instruct",
+        "label": "语气指令（可选）",
+        "type": "text",
+        "placeholder": "例如，用轻松、愉快的语气说，语速稍慢。",
+        "hint": "",
+        "optional": true,
+        "advanced": false,
+        "default": ""
+      },
+      {
+        "key": "language",
+        "label": "语言",
+        "type": "select",
+        "options": [
+          [
+            "Auto",
+            "自动识别"
+          ],
+          [
+            "Chinese",
+            "中文"
+          ],
+          [
+            "English",
+            "英语"
+          ],
+          [
+            "Japanese",
+            "日语"
+          ],
+          [
+            "Korean",
+            "韩语"
+          ]
+        ],
+        "default": "Auto",
+        "hint": "中英混合台词可用自动识别。",
+        "advanced": false
+      },
+      {
+        "key": "temperature",
+        "label": "采样温度",
+        "type": "number",
+        "default": 0.9,
+        "min": 0.1,
+        "max": 1.5,
+        "step": 0.05,
+        "hint": "较低更稳定，较高产生更多语气变化。",
+        "advanced": true
+      },
+      {
+        "key": "seed",
+        "label": "随机种子",
+        "type": "number",
+        "default": 42,
+        "min": 0,
+        "max": 2147483647,
+        "step": 1,
+        "hint": "固定数值可比较同一设置，换个数值可尝试另一种生成结果。",
+        "advanced": true
+      }
+    ]
+  },
+  "qwen-0.6B-custom": {
+    "group": "speak",
+    "name": "Qwen3-TTS 0.6B CustomVoice",
+    "meta": "9 种音色 · 低显存",
+    "intro": "显存较小时建议选用此版本。需要控制语气时可切换到 1.7B。",
+    "fields": [
+      {
+        "key": "text",
+        "label": "要生成的台词",
+        "type": "text",
+        "placeholder": "输入要朗读的内容",
+        "hint": "",
+        "optional": false,
+        "advanced": false,
+        "default": ""
+      },
+      {
+        "key": "speaker",
+        "label": "预设音色",
+        "type": "select",
+        "options": [
+          [
+            "Vivian",
+            "Vivian · 明亮女声（普通话）"
+          ],
+          [
+            "Serena",
+            "Serena · 温柔女声（普通话）"
+          ],
+          [
+            "Uncle_Fu",
+            "Uncle Fu · 浑厚男声（普通话）"
+          ],
+          [
+            "Dylan",
+            "Dylan · 清朗男声（北京话）"
+          ],
+          [
+            "Eric",
+            "Eric · 活泼男声（四川话）"
+          ],
+          [
+            "Ryan",
+            "Ryan · 节奏鲜明的男声（英语）"
+          ],
+          [
+            "Aiden",
+            "Aiden · 阳光男声（美式英语）"
+          ],
+          [
+            "Ono_Anna",
+            "Ono Anna · 俏皮女声（日语）"
+          ],
+          [
+            "Sohee",
+            "Sohee · 温暖女声（韩语）"
+          ]
+        ],
+        "default": "Vivian",
+        "hint": "括号内是音色擅长的语言或方言。",
+        "advanced": false
+      },
+      {
+        "key": "language",
+        "label": "语言",
+        "type": "select",
+        "options": [
+          [
+            "Auto",
+            "自动识别"
+          ],
+          [
+            "Chinese",
+            "中文"
+          ],
+          [
+            "English",
+            "英语"
+          ],
+          [
+            "Japanese",
+            "日语"
+          ],
+          [
+            "Korean",
+            "韩语"
+          ]
+        ],
+        "default": "Auto",
+        "hint": "中英混合台词可用自动识别。",
+        "advanced": false
+      },
+      {
+        "key": "temperature",
+        "label": "采样温度",
+        "type": "number",
+        "default": 0.9,
+        "min": 0.1,
+        "max": 1.5,
+        "step": 0.05,
+        "hint": "较低更稳定，较高产生更多语气变化。",
+        "advanced": true
+      },
+      {
+        "key": "seed",
+        "label": "随机种子",
+        "type": "number",
+        "default": 42,
+        "min": 0,
+        "max": 2147483647,
+        "step": 1,
+        "hint": "固定数值可比较同一设置，换个数值可尝试另一种生成结果。",
+        "advanced": true
+      }
+    ]
+  },
+  "f5": {
+    "group": "edit",
+    "name": "F5-TTS（中英）",
+    "meta": "固定时长 · 时间选区",
+    "intro": "中文或英文录音。按波形选区改词，保留原时长。权重限非商业使用。",
+    "fields": [
+      {
+        "key": "source",
+        "label": "原始语音",
+        "type": "audio",
+        "maxSeconds": 30,
+        "hint": "上传包含错词的完整短句，最长 30 秒。",
+        "advanced": false
+      },
+      {
+        "key": "after",
+        "label": "修改后的台词",
+        "type": "text",
+        "placeholder": "填写希望听到的完整句子",
+        "hint": "保留前后文，只改需要替换的词。",
+        "optional": false,
+        "advanced": false,
+        "default": ""
+      },
+      {
+        "key": "start",
+        "label": "选区起点（秒）",
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 29.98,
+        "step": 0.01,
+        "hint": "从原始语音开头计时。",
+        "advanced": false
+      },
+      {
+        "key": "end",
+        "label": "选区终点（秒）",
+        "type": "number",
+        "default": 1.5,
+        "min": 0.02,
+        "max": 30,
+        "step": 0.01,
+        "hint": "包含整个词，给连读留出空间。",
+        "advanced": false
+      },
+      {
+        "key": "steps",
+        "label": "扩散步数",
+        "type": "number",
+        "default": 32,
+        "min": 8,
+        "max": 64,
+        "step": 1,
+        "hint": "步数越多，计算时间越长。建议从 32 步开始。",
+        "advanced": true
+      },
+      {
+        "key": "seed",
+        "label": "随机种子",
+        "type": "number",
+        "default": "",
+        "min": 0,
+        "max": 2147483647,
+        "step": 1,
+        "hint": "留空时每次提交随机生成。结果中可查看实际种子，填回该值可复用。",
+        "advanced": true,
+        "optional": true
+      }
+    ]
+  },
+  "f5-ja": {
+    "group": "edit",
+    "name": "F5-TTS（日语）",
+    "meta": "固定时长 · 时间选区",
+    "intro": "日语录音。汉字会转换为假名，人名或地名可直接填假名指定读音。权重限非商业使用。",
+    "fields": [
+      {
+        "key": "source",
+        "label": "原始语音",
+        "type": "audio",
+        "maxSeconds": 30,
+        "hint": "上传包含错词的完整短句，最长 30 秒。",
+        "advanced": false
+      },
+      {
+        "key": "after",
+        "label": "修改后的台词",
+        "type": "text",
+        "placeholder": "填写希望听到的完整句子",
+        "hint": "保留前后文，只改需要替换的词。",
+        "optional": false,
+        "advanced": false,
+        "default": ""
+      },
+      {
+        "key": "start",
+        "label": "选区起点（秒）",
+        "type": "number",
+        "default": 0.5,
+        "min": 0,
+        "max": 29.98,
+        "step": 0.01,
+        "hint": "从原始语音开头计时。",
+        "advanced": false
+      },
+      {
+        "key": "end",
+        "label": "选区终点（秒）",
+        "type": "number",
+        "default": 1.5,
+        "min": 0.02,
+        "max": 30,
+        "step": 0.01,
+        "hint": "包含整个词，给连读留出空间。",
+        "advanced": false
+      },
+      {
+        "key": "steps",
+        "label": "扩散步数",
+        "type": "number",
+        "default": 32,
+        "min": 8,
+        "max": 64,
+        "step": 1,
+        "hint": "步数越多，计算时间越长。建议从 32 步开始。",
+        "advanced": true
+      },
+      {
+        "key": "seed",
+        "label": "随机种子",
+        "type": "number",
+        "default": "",
+        "min": 0,
+        "max": 2147483647,
+        "step": 1,
+        "hint": "留空时每次提交随机生成。结果中可查看实际种子，填回该值可复用。",
+        "advanced": true,
+        "optional": true
+      }
+    ]
+  },
+  "seed-v2": {
+    "group": "voice",
+    "name": "Seed-VC v2",
+    "meta": "157M · 音色与风格",
+    "intro": "将已有台词转成参考角色的声音。默认保留原表演，也可把口音和情绪向参考音频靠拢。",
+    "fields": [
+      {
+        "key": "source",
+        "label": "待转换语音",
+        "type": "audio",
+        "maxSeconds": 120,
+        "hint": "这段录音提供台词、停顿和表演，最长 120 秒。",
+        "advanced": false
+      },
+      {
+        "key": "reference",
+        "label": "目标音色",
+        "type": "audio",
+        "maxSeconds": 25,
+        "hint": "上传目标角色的单人干声，建议 5–15 秒，最长 25 秒。",
+        "advanced": false
+      },
+      {
+        "key": "style",
+        "label": "转换范围",
+        "type": "select",
+        "options": [
+          [
+            "timbre",
+            "只换音色"
+          ],
+          [
+            "style",
+            "同时转换风格"
+          ]
+        ],
+        "default": "timbre",
+        "hint": "同时转换风格时，停顿和重音也可能变化。",
+        "advanced": false
+      },
+      {
+        "key": "length",
+        "label": "时长倍率",
+        "type": "number",
+        "default": 1,
+        "min": 0.75,
+        "max": 1.5,
+        "step": 0.05,
+        "hint": "1.0 保持原语速，数值越大，说得越慢。",
+        "advanced": false
+      },
+      {
+        "key": "steps",
+        "label": "扩散步数",
+        "type": "number",
+        "default": 32,
+        "min": 8,
+        "max": 64,
+        "step": 1,
+        "hint": "步数越多，计算时间越长。建议从 32 步开始。",
+        "advanced": true
+      },
+      {
+        "key": "similarity",
+        "label": "音色相似度引导",
+        "type": "number",
+        "default": 0.7,
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "hint": "调高会加强参考角色的音色特征。",
+        "advanced": true
+      },
+      {
+        "key": "clarity",
+        "label": "咬字清晰度引导",
+        "type": "number",
+        "default": 0.7,
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "hint": "源台词含混时可适度调高。",
+        "advanced": true
+      }
+    ]
+  },
+  "seed-v1": {
+    "group": "voice",
+    "name": "Seed-VC v1",
+    "meta": "98M · 离线对白",
+    "intro": "离线对白换声，适合保留源台词的节奏。和 v2 对比时，使用同一组源音频与目标音色。",
+    "fields": [
+      {
+        "key": "source",
+        "label": "待转换语音",
+        "type": "audio",
+        "maxSeconds": 120,
+        "hint": "这段录音提供台词、停顿和表演，最长 120 秒。",
+        "advanced": false
+      },
+      {
+        "key": "reference",
+        "label": "目标音色",
+        "type": "audio",
+        "maxSeconds": 25,
+        "hint": "上传目标角色的单人干声，建议 5–15 秒，最长 25 秒。",
+        "advanced": false
+      },
+      {
+        "key": "length",
+        "label": "时长倍率",
+        "type": "number",
+        "default": 1,
+        "min": 0.75,
+        "max": 1.5,
+        "step": 0.05,
+        "hint": "1.0 保持原语速，数值越大，说得越慢。",
+        "advanced": false
+      },
+      {
+        "key": "steps",
+        "label": "扩散步数",
+        "type": "number",
+        "default": 32,
+        "min": 8,
+        "max": 64,
+        "step": 1,
+        "hint": "步数越多，计算时间越长。建议从 32 步开始。",
+        "advanced": true
+      },
+      {
+        "key": "cfg",
+        "label": "引导强度",
+        "type": "number",
+        "default": 0.7,
+        "min": 0,
+        "max": 1,
+        "step": 0.05,
+        "hint": "影响参考音色和合成表现。",
+        "advanced": true
+      }
+    ]
+  },
+  "qwen-1.7B": {
+    "group": "tts",
+    "name": "Qwen3-TTS 1.7B Base",
+    "meta": "17 亿参数 · 效果优先",
+    "intro": "根据台词重新配音，用参考音频指定角色。模型会重新安排停顿、重音和时长。",
+    "fields": [
+      {
+        "key": "reference",
+        "label": "角色参考音频",
+        "type": "audio",
+        "maxSeconds": 25,
+        "hint": "建议选择 5–15 秒清晰干声，最长 25 秒。",
+        "advanced": false
+      },
+      {
+        "key": "text",
+        "label": "要生成的台词",
+        "type": "text",
+        "placeholder": "输入角色要说的新台词",
+        "hint": "",
+        "optional": false,
+        "advanced": false,
+        "default": ""
+      },
+      {
+        "key": "ref_text",
+        "label": "参考音频逐字稿",
+        "type": "text",
+        "placeholder": "可选，填写参考音频实际说的内容",
+        "hint": "提供逐字稿可参考原声的说话方式。留空时仅提取音色。",
+        "optional": true,
+        "advanced": false,
+        "default": ""
+      },
+      {
+        "key": "language",
+        "label": "语言",
+        "type": "select",
+        "options": [
+          [
+            "Auto",
+            "自动识别"
+          ],
+          [
+            "Chinese",
+            "中文"
+          ],
+          [
+            "English",
+            "英语"
+          ],
+          [
+            "Japanese",
+            "日语"
+          ],
+          [
+            "Korean",
+            "韩语"
+          ]
+        ],
+        "default": "Auto",
+        "hint": "中英混合台词可用自动识别。",
+        "advanced": false
+      },
+      {
+        "key": "temperature",
+        "label": "采样温度",
+        "type": "number",
+        "default": 0.9,
+        "min": 0.1,
+        "max": 1.5,
+        "step": 0.05,
+        "hint": "较低更稳定，较高产生更多语气变化。",
+        "advanced": true
+      },
+      {
+        "key": "seed",
+        "label": "随机种子",
+        "type": "number",
+        "default": 42,
+        "min": 0,
+        "max": 2147483647,
+        "step": 1,
+        "hint": "固定数值可比较同一设置，换个数值可尝试另一种生成结果。",
+        "advanced": true
+      }
+    ]
+  },
+  "qwen-0.6B": {
+    "group": "tts",
+    "name": "Qwen3-TTS 0.6B Base",
+    "meta": "6 亿参数 · 轻量对照",
+    "intro": "根据台词重新配音，用参考音频指定角色。模型会重新安排停顿、重音和时长。",
+    "fields": [
+      {
+        "key": "reference",
+        "label": "角色参考音频",
+        "type": "audio",
+        "maxSeconds": 25,
+        "hint": "建议选择 5–15 秒清晰干声，最长 25 秒。",
+        "advanced": false
+      },
+      {
+        "key": "text",
+        "label": "要生成的台词",
+        "type": "text",
+        "placeholder": "输入角色要说的新台词",
+        "hint": "",
+        "optional": false,
+        "advanced": false,
+        "default": ""
+      },
+      {
+        "key": "ref_text",
+        "label": "参考音频逐字稿",
+        "type": "text",
+        "placeholder": "可选，填写参考音频实际说的内容",
+        "hint": "提供逐字稿可参考原声的说话方式。留空时仅提取音色。",
+        "optional": true,
+        "advanced": false,
+        "default": ""
+      },
+      {
+        "key": "language",
+        "label": "语言",
+        "type": "select",
+        "options": [
+          [
+            "Auto",
+            "自动识别"
+          ],
+          [
+            "Chinese",
+            "中文"
+          ],
+          [
+            "English",
+            "英语"
+          ],
+          [
+            "Japanese",
+            "日语"
+          ],
+          [
+            "Korean",
+            "韩语"
+          ]
+        ],
+        "default": "Auto",
+        "hint": "中英混合台词可用自动识别。",
+        "advanced": false
+      },
+      {
+        "key": "temperature",
+        "label": "采样温度",
+        "type": "number",
+        "default": 0.9,
+        "min": 0.1,
+        "max": 1.5,
+        "step": 0.05,
+        "hint": "较低更稳定，较高产生更多语气变化。",
+        "advanced": true
+      },
+      {
+        "key": "seed",
+        "label": "随机种子",
+        "type": "number",
+        "default": 42,
+        "min": 0,
+        "max": 2147483647,
+        "step": 1,
+        "hint": "固定数值可比较同一设置，换个数值可尝试另一种生成结果。",
+        "advanced": true
+      }
+    ]
+  },
+  "ace-q4": {
+    "group": "music",
+    "name": "ACE Music V1 Flash · Q4",
+    "meta": "48 kHz 立体声 · 建议 8 GB 显存",
+    "intro": "描述曲风、乐器和氛围。填写歌词生成演唱，留空生成纯音乐。",
+    "fields": [
+      {
+        "key": "caption",
+        "label": "音乐描述（建议用英文）",
+        "type": "text",
+        "placeholder": "Mellow jazz trio, warm piano melody, upright bass and soft brushed drums.",
+        "hint": "曲风、乐器和人声用英文描述通常更稳定。歌词按演唱语言填写，中文歌就写中文歌词。",
+        "default": "",
+        "optional": false,
+        "advanced": false
+      },
+      {
+        "key": "lyrics",
+        "label": "歌词（可选）",
+        "type": "text",
+        "placeholder": "留空生成纯音乐",
+        "hint": "可用 [Verse] 和 [Chorus] 标记主歌与副歌。",
+        "default": "",
+        "optional": true,
+        "advanced": false,
+        "limit": 3000
+      },
+      {
+        "key": "duration_sec",
+        "label": "时长（秒）",
+        "type": "number",
+        "min": 5,
+        "max": 240,
+        "step": 1,
+        "default": 30,
+        "optional": false,
+        "advanced": false,
+        "hint": "5–240 秒。建议先生成 30 秒试听。"
+      },
+      {
+        "key": "seed",
+        "type": "number",
+        "label": "随机种子",
+        "min": 0,
+        "max": 2147483647,
+        "step": 1,
+        "optional": true,
+        "default": "",
+        "advanced": true,
+        "hint": "留空随机生成。"
+      }
+    ]
+  },
+  "ace-q8": {
+    "group": "music",
+    "name": "ACE Music V1 Flash · Q8",
+    "meta": "48 kHz 立体声 · 建议 12 GB 显存",
+    "intro": "描述曲风、乐器和氛围。填写歌词生成演唱，留空生成纯音乐。",
+    "fields": [
+      {
+        "key": "caption",
+        "label": "音乐描述（建议用英文）",
+        "type": "text",
+        "placeholder": "Mellow jazz trio, warm piano melody, upright bass and soft brushed drums.",
+        "hint": "曲风、乐器和人声用英文描述通常更稳定。歌词按演唱语言填写，中文歌就写中文歌词。",
+        "default": "",
+        "optional": false,
+        "advanced": false
+      },
+      {
+        "key": "lyrics",
+        "label": "歌词（可选）",
+        "type": "text",
+        "placeholder": "留空生成纯音乐",
+        "hint": "可用 [Verse] 和 [Chorus] 标记主歌与副歌。",
+        "default": "",
+        "optional": true,
+        "advanced": false,
+        "limit": 3000
+      },
+      {
+        "key": "duration_sec",
+        "label": "时长（秒）",
+        "type": "number",
+        "min": 5,
+        "max": 240,
+        "step": 1,
+        "default": 30,
+        "optional": false,
+        "advanced": false,
+        "hint": "5–240 秒。建议先生成 30 秒试听。"
+      },
+      {
+        "key": "seed",
+        "type": "number",
+        "label": "随机种子",
+        "min": 0,
+        "max": 2147483647,
+        "step": 1,
+        "optional": true,
+        "default": "",
+        "advanced": true,
+        "hint": "留空随机生成。"
+      }
+    ]
+  },
+  "sheetsage2": {
+    "name": "SheetSage2",
+    "group": "score",
+    "fields": [
+      {
+        "key": "source",
+        "type": "audio",
+        "label": "参考歌曲",
+        "maxSeconds": 240
+      }
+    ]
+  }
+}
