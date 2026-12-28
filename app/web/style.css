@@ -888,6 +888,16 @@ aside > .manage { margin: 20px 8px 0; }
 #about .guide-title { font-size: clamp(21px, 4vw, 31px); }
 #about h2 { margin: 0; font-size: 18px; }
 .guide-links div { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 12px; }
+.guide-links strong { color: var(--ink); }
+.guide-upgrade ol {
+  padding-left: 1.5em;
+  margin: 12px 0;
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.guide-upgrade li + li { margin-top: 6px; }
+.guide-upgrade li::marker { color: var(--accent); font-weight: 650; }
 .guide-list p { margin-bottom: 14px; }
 .guide-list a {
   display: grid;

@@ -4,17 +4,28 @@
 
 **Windows 10 / 11 想解压即用？** [百度网盘](https://pan.baidu.com/s/1o7-fcb750WaOmq2PRvFwfw?pwd=k9j2)（提取码 `k9j2`） · [夸克网盘](https://pan.quark.cn/s/c7f9f330d854)
 
-网盘目前提供 Windows 1.1，语音转文字和声音分离在 1.2 源码预览版中可用。点击左上角头像查看版本和教程。
+网盘提供 **Orange Audio WebUI v1.1 正式版**，适用于配备 NVIDIA 显卡的 64 位 Windows 10 / 11 电脑。源码目前是 v1.2 预览版，新增语音转文字和声音分离。点击预览版左上角头像可查看版本和教程。
 
 第一次用推荐轻量版。在「02_整合包」里选 `lite` 或 `full`，只下载对应版本。单个 ZIP 直接解压，分卷请全部下载到同一文件夹，用 7-Zip 解压 `.zip.001`。双击 `启动.bat`。详细步骤见网盘里的 `00_下载说明.txt`。
 
-| Windows 1.1 | 下载量 | 已包含的模型 |
+| v1.1 下载选项 | 下载量 | 已包含的模型 |
 | --- | ---: | --- |
 | 轻量版 Lite | 18.12 GB | 千问 0.6B 配音和克隆、F5 中英、Seed-VC v1、ACE Q4、自动扒谱 |
 | 完整版 Full | 30.14 GB | 全部 8 个语音模型、ACE Q8、自动扒谱。Q4 可另下 |
 | 纯净版 Core | 3.65 GB，1 个 ZIP | 仅程序和运行环境，模型自选 |
 
-已经安装 Windows 1.0 的用户可以从「04_升级补丁」更新。下文介绍独立的源码安装流程。
+### 已安装 Orange Audio WebUI，怎么升级？
+
+**已安装 v1.1** 的用户暂时无需更新。v1.2 仍在预览，尚未发布对应的整合包或补丁。
+
+**从 v1.0 升级到 v1.1** 只需下载约 466 MB 的补丁，无需重下整合包。
+
+1. 从网盘的 `04_升级补丁` 下载 `Orange_Audio_WebUI_1.0_to_1.1_Update.zip`。
+2. 关闭工作台和启动窗口，备份 `output` 文件夹和 `cache/settings.json`。
+3. 把补丁 ZIP 放到原来的 `启动.bat` 旁边，选择「解压到当前文件夹」，允许合并文件夹并替换同名文件。
+4. 双击原来的 `启动.bat`。浏览器标签页显示 **Orange Audio WebUI 1.1** 就说明升级成功。
+
+补丁不含模型，原有语音模型可以继续用。需要音乐创作时，从 `03_模型` 下载 `ACE-Music-Q4.zip` 或 `ACE-Music-Q8.zip`，自动扒谱还需 `SheetSage2.zip`。模型 ZIP 也解压到 `启动.bat` 所在目录。
 
 ## 从源码运行
 
@@ -88,7 +99,7 @@ python download.py bandit roformer
 
 ### 语音转文字与克隆逐字稿
 
-开源版可选装 [MOSS-Transcribe-Diarize](https://github.com/OpenMOSS/MOSS-Transcribe-Diarize)。Windows 1.1 整合包及 `lite`、`full` 下载预设未包含 MOSS。如果安装时用过 `--skip-music`，请先按第 1 步补装完整推理库。
+开源版可选装 [MOSS-Transcribe-Diarize](https://github.com/OpenMOSS/MOSS-Transcribe-Diarize)。Orange Audio WebUI v1.1 整合包及 `lite`、`full` 下载预设未包含 MOSS。如果安装时用过 `--skip-music`，请先按第 1 步补装完整推理库。
 
 ```sh
 python download.py moss
