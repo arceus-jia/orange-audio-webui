@@ -886,18 +886,23 @@ aside > .manage { margin: 20px 8px 0; }
 #about .card { padding: 20px 24px; margin-bottom: 16px; }
 #about .heading { justify-content: flex-start; padding: 4px; }
 #about .guide-title { font-size: clamp(21px, 4vw, 31px); }
+.guide-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 16px; margin-top: 6px; }
+.guide-meta p { margin: 0; }
+.guide-author { color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.guide-author:hover, .guide-author:focus-visible { color: var(--accent); text-decoration-color: currentColor; }
 #about h2 { margin: 0; font-size: 18px; }
 .guide-links div { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 12px; }
 .guide-links strong { color: var(--ink); }
-.guide-upgrade ol {
+.guide-models > .settings-actions { margin-top: 0; justify-content: space-between; flex-wrap: wrap; }
+#about ol {
   padding-left: 1.5em;
   margin: 12px 0;
   font-size: 14px;
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
-.guide-upgrade li + li { margin-top: 6px; }
-.guide-upgrade li::marker { color: var(--accent); font-weight: 650; }
+#about li + li { margin-top: 6px; }
+#about li::marker { color: var(--accent); font-weight: 650; }
 .guide-list p { margin-bottom: 14px; }
 .guide-list a {
   display: grid;

@@ -523,7 +523,7 @@ function modelDetails(id) {
   return [
     tr(m.group === "score" ? "自动扒谱" : groups[m.group][0]) + " · " + tr(m.name),
     tr(status) + " · " + info.size + " GB · " + tr("建议显存") + " " + info.vram + " GB" + (info.version ? " · v" + info.version + "+" : ""),
-    info.archive || "python download.py " + id,
+    info.archive || tr("源码版") + " · python download.py " + id,
   ];
 }
 $("save-models").onclick = () => {
@@ -984,7 +984,7 @@ $("model").onchange = (e) => {
   if (settings.remember) saveSettings();
 };
 function openLinkedGroup() {
-  const hash = location.hash.slice(1);
+  const hash = location.hash === "#model-guide" ? "about" : location.hash.slice(1);
   const next = hash === "about" || Object.hasOwn(groups, hash) ? hash : "speak";
   for (const link of document.querySelectorAll("nav a"))
     link.setAttribute("aria-current", String(link.hash === "#" + next));
@@ -995,7 +995,8 @@ function openLinkedGroup() {
     score.stop();
     document.querySelectorAll("audio").forEach(audio => audio.pause());
   } else selectGroup(next);
-  window.scrollTo(0, 0);
+  if (location.hash === "#model-guide") $("model-guide").scrollIntoView();
+  else window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", () => {
   openLinkedGroup();
