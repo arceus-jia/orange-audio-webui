@@ -73,7 +73,7 @@ python download.py
 python download.py f5 seed-v1 qwen-0.6B
 ```
 
-已有网盘「03_模型」的 ZIP 也可以直接用。将 ZIP **解压到含有 install.py 的项目根目录**，允许合并目录。在网页点击「模型管理 → 重新扫描」。例如最终路径应为 `models/ace/ace-music-v1-flash-q4_0.gguf`，避免多套一层 `models`。更新已加载的权重时请先关闭工作台。
+已有网盘「03_模型」的 ZIP 也可以直接用。将 ZIP **解压到含有 install.py 的项目根目录**，允许合并目录。在网页点击「模型管理 → 重新扫描」。点「导出模型清单 TXT」可保存当前版本号、各模型的用途、安装状态、显存建议和安装方式。例如最终路径应为 `models/ace/ace-music-v1-flash-q4_0.gguf`，避免多套一层 `models`。更新已加载的权重时请先关闭工作台。
 
 ### 声音分离
 

@@ -10,7 +10,7 @@
 - 乐谱显示和试听使用 [abcjs 6.7.3](https://github.com/paulrosen/abcjs)，采用 [MIT](licenses/abcjs.txt)。
 
 - 影视分轨的推理代码基于 [Bandit v2](https://github.com/kwatcharasupat/bandit-v2)，遵循 [Apache-2.0](licenses/Apache-2.0.txt)。本项目只实现固定的多语模型推理，修改了声道处理、分块和权重载入。
-- 分离示例 sample.mp3 将 F5-TTS 的中文 basic 示例与程序合成的节奏、旋律和敲击声混合。头像由项目维护者提供，用作 Orange Audio WebUI 的标识。
+- 分离示例 sample.mp3 将 F5-TTS 的中文 basic 示例与程序合成的节奏、旋律、雷雨声和鸟鸣混合。头像由项目维护者提供，用作 Orange Audio WebUI 的标识。
 
 ## 安装时获取的组件和权重
 

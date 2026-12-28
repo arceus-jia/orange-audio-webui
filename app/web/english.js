@@ -1,5 +1,8 @@
 "use strict";
 const english = {
+  "导出模型清单 TXT": "Export model list (TXT)",
+  "模型清单": "Model list",
+  "从歌曲提取旋律与和弦，导出 ABC 乐谱。": "Extract a melody and chords from a song and export an ABC score.",
   "关于与教程": "Help & info",
   "关于与使用教程": "About & user guide",
   "源码与 Windows 下载": "Source & Windows downloads",
@@ -114,7 +117,7 @@ const english = {
   "五线谱预览": "Score preview",
   "载入示例乐谱": "Load sample score",
   "使用此乐谱": "Use this score",
-  "自动扒谱": "Transcription",
+  "自动扒谱": "Music transcription",
   "请提供一首有效的 ABC 乐谱，包含 K: 调号和音符。": "Enter a single ABC tune with a K: key signature and notes.",
   "没有读到音符，请检查乐谱。": "No notes found. Check the score.",
   "显卡不可用，可以导入 ABC 乐谱。": "GPU unavailable. You can still import ABC.",

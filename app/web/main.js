@@ -438,6 +438,9 @@ function field(f, previous) {
     audio.controls = true;
     audio.hidden = true;
     audio.preload = "metadata";
+    if (group === "separate") audio.onplay = () => {
+      for (const track of document.querySelectorAll(".track audio")) track.pause();
+    };
     box.append(audio);
     input.addEventListener("change", () => {
       const file = input.files[0];
@@ -514,16 +517,37 @@ function field(f, previous) {
 function enabled(id) {
   return inventory[id]?.state === "ready" && !settings.disabled.includes(id);
 }
+function modelDetails(id) {
+  const info = inventory[id], m = models[id];
+  const status = info.state === "missing" ? "未安装" : info.state === "broken" ? "文件不完整" : enabled(id) ? "已启用" : "已停用";
+  return [
+    tr(m.group === "score" ? "自动扒谱" : groups[m.group][0]) + " · " + tr(m.name),
+    tr(status) + " · " + info.size + " GB · " + tr("建议显存") + " " + info.vram + " GB" + (info.version ? " · v" + info.version + "+" : ""),
+    info.archive || "python download.py " + id,
+  ];
+}
+$("save-models").onclick = () => {
+  const sections = Object.keys(models).map(id => {
+    const m = models[id], [name, status, install] = modelDetails(id);
+    const purpose = m.group === "score" ? "从歌曲提取旋律与和弦，导出 ABC 乐谱。" : m.meta;
+    return [name, tr(purpose), status, install].join("\r\n");
+  });
+  const text = [document.title, ...sections].join("\r\n\r\n");
+  const link = element("a");
+  link.href = URL.createObjectURL(new Blob(["\ufeff", text], {type: "text/plain;charset=utf-8"}));
+  link.download = document.title + " - " + tr("模型清单") + ".txt";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+};
 function inventoryRow(id, manage) {
   const info = inventory[id], m = models[id];
   const row = element("div", "model-row");
   const detail = element("div", "details");
-  detail.append(element("strong", "", tr(m.group === "score" ? "自动扒谱" : groups[m.group][0]) + " · " + tr(m.name)));
-  const status = info.state === "missing" ? "未安装" : info.state === "broken" ? "文件不完整" : enabled(id) ? "已启用" : "已停用";
+  const [name, status, install] = modelDetails(id);
   const low = gpu.memory && gpu.memory < info.vram;
-  detail.append(element("small", info.state === "broken" || low ? "warning" : "",
-    tr(status) + " · " + info.size + " GB · " + tr("建议显存") + " " + info.vram + " GB" + (info.version ? " · v" + info.version + "+" : "")));
-  detail.append(element("small", "", info.archive || "python download.py " + id));
+  detail.append(element("strong", "", name),
+    element("small", info.state === "broken" || low ? "warning" : "", status),
+    element("small", "", install));
   row.append(detail);
   if (manage && info.state === "ready") {
     const verify = element("button", "secondary", "校验");
@@ -552,7 +576,7 @@ function refreshModels() {
 async function scan(id) {
   const message = $("scan-info");
   message.textContent = tr(id ? "正在校验，请稍候…" : "正在扫描…");
-  const buttons = $("library").querySelectorAll(".model-row button, #rescan");
+  const buttons = $("library").querySelectorAll(".model-row button, #rescan, #save-models");
   buttons.forEach(b => b.disabled = true);
   try {
     inventory = await control(id ? "verify" : "inventory", id);
@@ -784,7 +808,7 @@ function renderResult() {
   const scoreTask = group === "music" && working.score;
   $("model").disabled = false;
   $("tracks").hidden = true;
-  if (group !== "separate") $("tracks").replaceChildren();
+  if (group !== "separate" || !model) $("tracks").replaceChildren();
   const transcribing = scoreTask && t.model === "sheetsage2";
   const progress = {
     preparing: tr("准备中"),

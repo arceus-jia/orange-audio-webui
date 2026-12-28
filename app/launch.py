@@ -26,8 +26,11 @@ from resident import ModelWorker
 GPU = ModelWorker()
 QUEUE = threading.Lock()
 SCORES = {}
-ASSETS = {"avatar.jpg": "image/jpeg", "sample.mp3": "audio/mpeg", "transcript.js": "text/javascript", "abcjs.js": "text/javascript", "score.js": "text/javascript", "english.js": "text/javascript", "main.js": "text/javascript", "style.css": "text/css", "basic_ref_zh.wav": "audio/wav",
-          "basic_ref_en.wav": "audio/wav"}
+ASSETS = {
+    "avatar.jpg": "image/jpeg", "sample.mp3": "audio/mpeg", "style.css": "text/css",
+    "basic_ref_zh.wav": "audio/wav", "basic_ref_en.wav": "audio/wav",
+    **{name + ".js": "text/javascript" for name in ("transcript", "abcjs", "score", "english", "main")},
+}
 
 
 def probe_gpu(job):
