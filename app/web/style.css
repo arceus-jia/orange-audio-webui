@@ -747,7 +747,7 @@ nav .manage { margin: 15px 8px 0; }
   box-shadow: 0 18px 65px #2f1d0d30;
 }
 #library::backdrop { background: #2d1a0b5c; }
-#library-title, #no-model h2 { font-size: 20px; }
+#library-title { font-size: 20px; }
 .library-actions, .model-row { display: flex; gap: 10px; align-items: center; }
 .library-actions { margin: 14px 0; flex-wrap: wrap; }
 #scan-info { font-size: 13px; color: var(--accent); }
@@ -758,8 +758,13 @@ nav .manage { margin: 15px 8px 0; }
 .model-row .setting { padding: 0; border: 0; }
 .model-row .secondary { font-size: 12px; padding: 6px 9px; }
 .model-row .warning { color: #9d3a15; }
-#no-model { padding: 24px; max-width: 660px; }
-#choices { margin: 18px 0 8px; }
+#model { text-overflow: ellipsis; }
+#no-model { font-size: 14px; }
+#no-model a:not(.secondary) { color: var(--accent); font-size: 13px; }
+#model-archive { display: block; margin-top: 6px; overflow-wrap: anywhere; user-select: all; }
+#no-model .library-actions { margin: 10px 0; }
+#no-model .secondary { font-size: 13px; padding: 7px 11px; }
+#six-offer .install-six { color: white; background: var(--accent); border-color: var(--accent); }
 #music-credit { margin: -6px 0 20px; font-size: 14px; line-height: 1.6; }
 #music-credit a { color: var(--accent); font-weight: 650; }
 #consent { border: 1px solid var(--line); background: white; padding: 20px; border-radius: 12px; margin-top: 15px; }
@@ -769,7 +774,6 @@ nav .manage { margin: 15px 8px 0; }
   #library { padding: 16px; }
   .model-row { gap: 6px; }
   .model-row .secondary { padding: 6px; }
-  #no-model { padding: 16px; }
 }
 #library > .settings-actions, #settings-form > .settings-actions:first-child {
   margin-top: 0;
@@ -995,5 +999,4 @@ nav .update-available::after {
   top: 6px;
   right: 5px;
 }
-#six-offer { margin-bottom: 16px; padding: 16px; }
 .install-six { display: block; margin-top: 8px; }

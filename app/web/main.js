@@ -520,12 +520,15 @@ function field(f, previous) {
 function enabled(id) {
   return inventory[id]?.state === "ready" && !settings.disabled.includes(id);
 }
+function modelStatus(id) {
+  const info = inventory[id];
+  return info.state === "missing" ? "未安装" : info.state === "broken" ? "文件不完整" : enabled(id) ? "已启用" : "已停用";
+}
 function modelDetails(id) {
   const info = inventory[id], m = models[id];
-  const status = info.state === "missing" ? "未安装" : info.state === "broken" ? "文件不完整" : enabled(id) ? "已启用" : "已停用";
   return [
     tr(m.group === "score" ? "自动扒谱" : groups[m.group][0]) + " · " + tr(m.name),
-    tr(status) + " · " + info.size + " GB · " + tr("建议显存") + " " + info.vram + " GB" + (info.version ? " · v" + info.version + "+" : ""),
+    tr(modelStatus(id)) + " · " + info.size + " GB · " + tr("建议显存") + " " + info.vram + " GB" + (info.version ? " · v" + info.version + "+" : ""),
     id === "roformer" ? "models/roformer/bs-roformer-sw-q8_0.gguf" : info.archive,
   ];
 }
@@ -544,7 +547,7 @@ $("save-models").onclick = () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 };
-function inventoryRow(id, manage) {
+function inventoryRow(id) {
   const info = inventory[id], m = models[id];
   const row = element("div", "model-row");
   const detail = element("div", "details");
@@ -553,7 +556,7 @@ function inventoryRow(id, manage) {
   detail.append(element("strong", "", name),
     element("small", info.state === "broken" || low ? "warning" : "", status),
     element("small", "", install));
-  if (manage && id === "roformer" && info.state !== "ready") {
+  if (id === "roformer" && info.state !== "ready") {
     const link = $("six-stem").cloneNode(true);
     link.removeAttribute("id");
     detail.append(link);
@@ -564,7 +567,7 @@ function inventoryRow(id, manage) {
     }
   }
   row.append(detail);
-  if (manage && info.state === "ready") {
+  if (info.state === "ready") {
     const verify = element("button", "secondary", "校验");
     verify.onclick = () => scan(id);
     const toggle = element("input");
@@ -598,8 +601,13 @@ document.addEventListener("click", async event => {
     if (!await control("install-six-stem")) throw Error();
     inventory = await control("inventory");
     if (inventory.roformer.state !== "ready") throw Error();
-    if (group === "separate" && !working.separate) selected.separate = "roformer";
-    refreshModels();
+    refreshModels(false);
+    if (group === "separate") {
+      if ($("model").value === "roformer") {
+        selectGroup(group);
+        if (settings.remember) saveSettings();
+      } else modelOptions($("model").value);
+    }
   } catch {
     message = "安装未完成。可重试，或在模型管理中手动下载。";
   } finally {
@@ -607,15 +615,15 @@ document.addEventListener("click", async event => {
     showSixStatus(message);
   }
 });
-function refreshModels() {
-  $("inventory").replaceChildren(...Object.keys(models).map(id => inventoryRow(id, true)));
-  selectGroup(group);
+function refreshModels(updateForm = true) {
+  $("inventory").replaceChildren(...Object.keys(models).map(inventoryRow));
+  if (updateForm) selectGroup(group);
   if (sixPending) showSixStatus("正在下载并校验，可继续使用其他工具。");
 }
 async function scan(id) {
-  const message = $("scan-info");
+  const message = $("library").open ? $("scan-info") : $("rescan-note");
   message.textContent = tr(id ? "正在校验，请稍候…" : "正在扫描…");
-  const buttons = $("library").querySelectorAll(".model-row button, #rescan, #save-models");
+  const buttons = document.querySelectorAll("#library .model-row button, #rescan, #save-models, #model-rescan");
   buttons.forEach(b => b.disabled = true);
   try {
     inventory = await control(id ? "verify" : "inventory", id);
@@ -633,7 +641,7 @@ document.querySelectorAll(".manage").forEach(btn => btn.onclick = () => {
   scan();
 });
 $("library-close").onclick = () => $("library").close();
-$("rescan").onclick = () => scan();
+$("model-rescan").onclick = $("rescan").onclick = () => scan();
 $("folder").onclick = async () => {
   try {
     if (await control("folder")) return;
@@ -646,26 +654,67 @@ $("accept").onclick = async () => {
   selectGroup(group);
 };
 
+function modelOptions(preferred) {
+  const picker = $("model");
+  picker.replaceChildren();
+  const ids = Object.keys(models).filter(k => models[k].group === group);
+  ids.sort((a, b) => Number(enabled(b)) - Number(enabled(a)));
+  for (const id of ids) {
+    const name = tr(models[id].name);
+    const opt = element("option", "", enabled(id) ? name : tr(modelStatus(id)) + " · " + name);
+    opt.value = id;
+    picker.append(opt);
+  }
+  if (ids.includes(preferred)) picker.value = preferred;
+}
+
+function showInstall(id) {
+  const info = inventory[id];
+  const disabled = info.state === "ready";
+  const local = !disabled && !shared;
+  $("model-state").textContent = tr(models[id].name) + " · " + tr("建议显存") + " " + info.vram + " GB";
+  $("six-offer").hidden = !local || id !== "roformer";
+  $("zip-offer").hidden = !local || !info.archive;
+  if (!$("zip-offer").hidden) {
+    $("model-archive").textContent = info.archive;
+    const drives = document.querySelectorAll(".guide-links .drive");
+    $("model-drives").replaceChildren(...Array.from(drives, a => a.cloneNode(true)));
+    $("zip-help").textContent = tr(windowsVersion
+      ? "把 ZIP 放在「启动.bat」旁，解压到当前文件夹，然后重新扫描。"
+      : "把 ZIP 解压到含有 install.py 的项目目录，然后重新扫描。");
+  }
+  $("model-help").textContent = tr(disabled ? "在「模型管理」里打开这个模型的开关即可。"
+    : shared ? "请联系工作台管理员安装此模型，或选择其他可用模型。" : "");
+  $("model-rescan").hidden = disabled || shared;
+  $("install-guide").hidden = !local;
+  $("rescan-note").textContent = "";
+}
+
 function changeModel(next) {
   remember();
   clip?.stop();
   document.querySelectorAll(".preview").forEach((audio) => audio.pause());
-  model = next;
-  score.refresh();
-  if (!next) {
-    clip = null;
-    $("inputs").replaceChildren();
-    $("advanced-inputs").replaceChildren();
-    return;
-  }
-  selected[group] = next;
-  $("model").value = model;
-  $("meta").textContent = tr(models[model].meta);
-  $("intro").textContent = tr(models[model].intro);
+  const available = enabled(next);
+  const consent = group === "music" && available && !settings.aceTerms;
+  model = available && !consent ? next : "";
+  $("consent").hidden = !consent;
+  $("no-model").hidden = available;
+  $("example").hidden = $("generate").hidden = $("load-status").hidden = !model;
+  $("advanced").hidden = !model || group === "asr" || group === "separate";
+  $("meta").textContent = tr(models[next].meta);
+  $("intro").textContent = tr(models[next].intro);
   $("inputs").replaceChildren();
   $("advanced-inputs").replaceChildren();
   $("advanced").open = false;
   $("error").textContent = "";
+  score.refresh();
+  if (!model) {
+    clip = null;
+    if (!available) showInstall(next);
+    return;
+  }
+  if (group === "separate" && tasks.separate && tasks.separate.model !== model) clearTask(group);
+  selected[group] = model;
   const draft = drafts[draftKey()];
   for (const f of models[model].fields)
     $(f.advanced ? "advanced-inputs" : "inputs").append(field(f, draft?.[f.key]));
@@ -673,33 +722,21 @@ function changeModel(next) {
   paintModel();
 }
 function selectGroup(next) {
+  const preferred = group === next && $("model").value ? $("model").value :
+    enabled(selected[next]) ? selected[next] : "";
   group = next;
   $("clone-link").hidden = next !== "voice";
   const speech = next === "asr", split = next === "separate";
   $("workspace").classList.toggle("asr", speech || split);
-  $("audio-scope").hidden = $("advanced").hidden = speech || split;
+  $("audio-scope").hidden = speech || split;
   $("form-heading").textContent = tr(speech ? "转录设置" : split ? "分离设置" : "生成设置");
   $("result-heading").textContent = tr(speech ? "转录结果" : split ? "分轨试听" : "试听结果");
   $("example").disabled = speech && !!working.asr;
   $("title").textContent = tr(groups[next][0]);
   $("subtitle").textContent = tr(groups[next][1]);
-  $("model").replaceChildren();
-  const ids = Object.keys(models).filter(k => models[k].group === next);
-  for (const id of ids.filter(enabled)) {
-    const m = models[id];
-    const opt = element("option", "", m.name);
-    opt.value = id;
-    $("model").append(opt);
-  }
-  const missing = !$("model").value;
-  const consent = next === "music" && !missing && !settings.aceTerms;
   $("music-credit").hidden = next !== "music";
-  $("six-offer").hidden = shared || next !== "separate" || inventory.roformer.state === "ready";
-  $("consent").hidden = !consent;
-  $("no-model").hidden = !missing;
-  $("workspace").hidden = $("example").hidden = missing || consent;
-  $("choices").replaceChildren(...(missing ? ids.map(id => inventoryRow(id, false)) : []));
-  changeModel(consent ? "" : enabled(selected[next]) ? selected[next] : $("model").value);
+  modelOptions(preferred);
+  changeModel($("model").value);
   renderResult();
 }
 const loadStatus = $("load-status");
@@ -887,6 +924,7 @@ function renderResult() {
     error: message(t?.error) || tr("请重试。"),
     idle: tr(shared ? "生成后可以试听，请在关闭页面前下载 WAV。" : "生成后可在这里试听，WAV 会自动保存在 output 文件夹。"),
   }[state];
+  document.querySelector(".monitor").hidden = !model && (state === "idle" || group === "separate" || group === "asr");
   if (group === "separate" && model) renderTracks(t, state);
   if (group === "asr" && model) transcript.render(t, state);
   else $("transcript").hidden = true;
@@ -1016,12 +1054,9 @@ $("example").onclick = async () => {
   }
 };
 $("model").onchange = (e) => {
-  if (group === "separate") {
-    clearTask(group);
-    renderResult();
-  }
   changeModel(e.target.value);
-  if (settings.remember) saveSettings();
+  renderResult();
+  if (model && settings.remember) saveSettings();
 };
 function openLinkedGroup() {
   const hash = location.hash === "#model-guide" ? "about" : location.hash.slice(1);

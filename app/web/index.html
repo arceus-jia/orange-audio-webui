@@ -102,8 +102,8 @@
             <p class="hint" id="update-state" role="status"></p>
             <ul id="update-notes" hidden></ul>
             <div>
-              <a class="secondary" href="https://pan.baidu.com/s/1o7-fcb750WaOmq2PRvFwfw?pwd=k9j2" target="_blank" rel="noopener noreferrer">百度网盘 ↗</a>
-              <a class="secondary" href="https://pan.quark.cn/s/c7f9f330d854" target="_blank" rel="noopener noreferrer">夸克网盘 ↗</a>
+              <a class="secondary drive" href="https://pan.baidu.com/s/1o7-fcb750WaOmq2PRvFwfw?pwd=k9j2" target="_blank" rel="noopener noreferrer">百度网盘 ↗</a>
+              <a class="secondary drive" href="https://pan.quark.cn/s/c7f9f330d854" target="_blank" rel="noopener noreferrer">夸克网盘 ↗</a>
               <a class="secondary" href="https://github.com/arceus-jia/orange-audio-webui" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
             </div>
             <p class="hint"><strong>手动查看</strong>　打开上方网盘分享链接，对照「00_下载说明.txt」和文件名中的版本号。之前转存的副本可能已经过时。</p>
@@ -135,7 +135,7 @@
                 <li>回到「模型管理」，点「重新扫描」。看到「已启用」就可以使用了。</li>
               </ol>
               <p class="hint">扫描不到模型？「打开模型目录」会进入 models，请先返回上一层再解压，避免出现 models/models。</p>
-              <p class="hint"><strong>歌曲六轨</strong>　<span>在「声音分离」点「下载并安装歌曲六轨」。也可以手动下载。</span>　<span id="six-stem"><a href="https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true" target="_blank" rel="noopener noreferrer">从上游下载 GGUF ↗</a> · <a href="https://hf-mirror.com/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true" target="_blank" rel="noopener noreferrer">国内镜像 ↗</a></span>　<span>请先核对使用授权。任选一个来源，原文件放进 models/roformer 文件夹，无需解压。重新扫描后点「校验」。</span></p>
+              <p class="hint"><strong>歌曲六轨</strong>　<span>在「声音分离」选「歌曲六轨」，再点「下载并安装歌曲六轨」。也可以手动下载。</span>　<span id="six-stem"><a href="https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true" target="_blank" rel="noopener noreferrer">从上游下载 GGUF ↗</a> · <a href="https://hf-mirror.com/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true" target="_blank" rel="noopener noreferrer">国内镜像 ↗</a></span>　<span>请先核对使用授权。任选一个来源，原文件放进 models/roformer 文件夹，无需解压。重新扫描后点「校验」。</span></p>
               <button class="secondary manage" type="button">模型管理</button>
             </details>
             <details class="guide-list">
@@ -167,19 +167,6 @@
             <button type="button" class="secondary" id="accept">我已阅读并同意</button>
           </div>
         </section>
-        <section id="six-offer" class="card" hidden>
-          <strong>歌曲六轨 · BS-RoFormer SW</strong>
-          <p class="hint">约 188 MB。请先核对使用授权。点击后从国内镜像或上游下载并校验，只需安装一次。</p>
-          <button type="button" class="secondary install-six">下载并安装歌曲六轨</button>
-          <span class="hint six-status" role="status"></span>
-        </section>
-        <section id="no-model" class="card" hidden>
-          <h2>当前工具没有可用模型</h2>
-          <p class="hint">如果模型已停用，在「模型管理」里打开开关即可。未安装时，按下方名称选择需要的模型。</p>
-          <div id="choices"></div>
-          <button class="secondary manage" type="button">模型管理</button>
-          <a class="secondary" href="#model-guide">查看模型安装教程</a>
-        </section>
         <div class="workspace" id="workspace">
           <form id="form" class="card">
             <div class="card-head"><h2 id="form-heading">生成设置</h2></div>
@@ -196,6 +183,27 @@
                 <p id="intro"></p>
                 <a id="clone-link" href="#tts" hidden>用 Qwen 克隆音色，朗读新台词 →</a>
               </div>
+              <section id="no-model" hidden>
+                <strong id="model-state"></strong>
+                <div id="six-offer" hidden>
+                  <p class="hint">约 188 MB。请先核对使用授权。点击后从国内镜像或上游下载并校验，只需安装一次。</p>
+                  <button type="button" class="secondary install-six">下载并安装歌曲六轨</button>
+                  <p class="hint six-status" role="status"></p>
+                </div>
+                <div id="zip-offer" hidden>
+                  <p class="hint">在任一网盘的「03_模型」下载这个文件。</p>
+                  <code id="model-archive"></code>
+                  <div id="model-drives" class="library-actions"></div>
+                  <p class="hint" id="zip-help"></p>
+                </div>
+                <p class="hint" id="model-help"></p>
+                <div class="library-actions">
+                  <button class="secondary" type="button" id="model-rescan">重新扫描</button>
+                  <button class="secondary manage" type="button">模型管理</button>
+                  <a id="install-guide" href="#model-guide">查看模型安装教程</a>
+                </div>
+                <p class="hint" id="rescan-note" role="status"></p>
+              </section>
               <section id="cover" hidden>
                 <div class="score-actions">
                   <strong>参考歌曲</strong>
