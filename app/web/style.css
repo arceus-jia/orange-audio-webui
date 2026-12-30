@@ -786,6 +786,15 @@ nav .manage { margin: 15px 8px 0; }
 .model-sources code { display: block; margin-top: 6px; font-size: 12px; user-select: all; }
 .source-links { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; }
 .source-links a { min-width: 0; }
+.drive-links a {
+  background: #fff;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  text-decoration: none;
+  font-weight: 600;
+}
+.drive-links a:hover { border-color: var(--accent); }
 #compare { margin-top: 12px; }
 .model-row .install-note, #no-model .install-note { color: var(--accent); }
 .model-row .install-note:not([hidden]) + .auto-source, #no-model .install-note:not([hidden]) + .auto-source { display: none; }

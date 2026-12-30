@@ -598,6 +598,18 @@ function canInstall(id) {
   return installable.includes(id) && inventory[id].state !== "ready" &&
     (!shared || inventory[id].state === "missing");
 }
+const installFailures = new Map();
+function installError(id, reason) {
+  if (reason === "storage") return tr(shared
+    ? "服务器无法读写模型文件，请联系管理员检查磁盘空间和目录权限。"
+    : "无法读写模型文件，请检查磁盘空间和模型目录权限。");
+  const problem = tr(reason === "network" ? "无法连接下载源，或下载中断。" :
+    reason === "verification" ? "文件校验未通过，未安装该文件。" : "安装未完成。");
+  if (!inventory[id].archive) return problem + tr("歌曲六轨没有网盘包，请重试或使用下方的原始文件链接。");
+  return problem + tr(shared
+    ? "请重试，或请管理员从网盘下载下方 ZIP，安装到服务器。"
+    : "可在下方打开网盘，按文件名下载 ZIP 安装。");
+}
 function downloadOptions(id) {
   const box = document.createDocumentFragment();
   const files = Object.entries(sources[id]);
@@ -626,12 +638,14 @@ function downloadOptions(id) {
   more.append(element("summary", "", "手动下载与来源"));
   const archive = inventory[id].archive;
   if (archive) {
-    const drives = element("div", "source-links");
+    const drives = element("div", "source-links drive-links");
     for (const drive of document.querySelectorAll(".guide-links .drive")) {
       if ((id.startsWith("seed-") || id === "bandit") && drive.hostname === "pan.quark.cn") continue;
       drives.append(sourceLink(drive.href, drive.textContent));
     }
-    more.append(element("code", "", "03_模型 / " + archive), drives, element("small", "", windowsVersion || shared
+    more.append(element("code", "", "03_模型 / " + archive), drives, element("small", "", shared
+      ? "网盘文件需在服务器上解压。下载到自己的电脑不会更改服务器。"
+      : windowsVersion
       ? "把 ZIP 放在「启动.bat」旁，解压到当前文件夹，然后重新扫描。"
       : "把 ZIP 解压到含有 install.py 的项目目录，然后重新扫描。"));
   }
@@ -652,6 +666,14 @@ function downloadOptions(id) {
     manual.append(row);
   }
   more.append(links, manual);
+  const reason = installFailures.get(id);
+  if (reason && canInstall(id)) {
+    const note = box.querySelector(".install-note");
+    note.textContent = installError(id, reason);
+    note.hidden = false;
+    more.open = reason !== "storage";
+    manual.open = more.open && !archive;
+  }
   box.append(more);
   return box;
 }
@@ -677,6 +699,7 @@ async function installModel(id, resume = false) {
       return;
     }
   }
+  installFailures.delete(id);
   downloading = id;
   const pending = tr("正在下载并校验，可继续使用其他工具。");
   displayDownload(id, pending);
@@ -688,7 +711,10 @@ async function installModel(id, resume = false) {
     }
     while (true) {
       const state = await control("install-status");
-      if (state.model === id && state.state === "error") throw Error();
+      if (state.model === id && state.state === "error") {
+        installFailures.set(id, state.reason);
+        return;
+      }
       if (state.model !== id || state.state !== "running") break;
       const percent = state.total ? Math.floor(100 * state.done / state.total) + "% · " : "";
       displayDownload(id, percent + pending);
@@ -704,15 +730,20 @@ async function installModel(id, resume = false) {
     } else if (group === models[id].group) modelOptions($("model").value);
     else if ((id === "sheetsage2" && group === "music") || (id === "moss" && group === "tts")) selectGroup(group);
   } catch {
-    message = tr("安装未完成。可重试，或展开「手动下载与来源」。");
+    message = tr("未能确认安装状态，请检查工作台连接并重新扫描。");
   } finally {
     downloading = "";
     displayDownload(id, message);
+    if (installFailures.has(id)) {
+      renderInventory();
+      if ($("model").value === id) showInstall(id);
+    }
   }
 }
 function renderInventory() {
   const ids = Object.keys(models);
   const missing = ids.filter(id => inventory[id].state !== "ready");
+  for (const id of installFailures.keys()) if (!missing.includes(id)) installFailures.delete(id);
   const filter = $("missing-only");
   filter.parentElement.hidden = !missing.length;
   if (!missing.length) filter.checked = false;

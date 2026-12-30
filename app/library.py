@@ -65,10 +65,24 @@ def matches(path, size, digest):
         return hashlib.file_digest(stream, 'sha256').hexdigest() == digest
 
 
-def download_file(name, target, progress):
+class DownloadError(OSError):
+    """Only these short error codes are returned to the browser."""
+
+
+def remote_chunks(url):
     from http.client import HTTPException
-    from tempfile import TemporaryDirectory
     from urllib.request import urlopen
+
+    try:
+        with urlopen(url, timeout=15) as response:
+            while buf := response.read(1024 * 1024):
+                yield buf
+    except (OSError, HTTPException) as exc:
+        raise DownloadError('network') from exc
+
+
+def download_file(name, target, progress, prefer_mirror=False):
+    from tempfile import TemporaryDirectory
 
     size, expected = FILES[name]
     if name == JAPANESE:
@@ -77,32 +91,36 @@ def download_file(name, target, progress):
     urls = [original]
     if original.startswith('https://huggingface.co/'):
         urls.append(original.replace('https://huggingface.co/', 'https://hf-mirror.com/'))
+        if prefer_mirror:
+            urls.reverse()
     target.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=target.parent) as temp:
         part = Path(temp) / 'download.partial'
         for url in urls:
             try:
                 digest = hashlib.sha256()
-                with urlopen(url, timeout=30) as response, part.open('wb') as out:
-                    while buf := response.read(1024 * 1024):
+                progress(0)
+                with part.open('wb') as out:
+                    for buf in remote_chunks(url):
                         if out.tell() + len(buf) > size:
-                            raise OSError('Oversized file')
+                            raise DownloadError('verification')
                         out.write(buf)
                         digest.update(buf)
                         progress(out.tell())
-                if part.stat().st_size == size and digest.hexdigest() == expected:
-                    break
-            except (OSError, HTTPException):
-                continue
-        else:
-            raise OSError('Model download or verification failed')
+                if part.stat().st_size != size or digest.hexdigest() != expected:
+                    raise DownloadError('verification')
+                break
+            except DownloadError:
+                if url == urls[-1]:
+                    raise
         if name == JAPANESE:
             converted = Path(temp) / 'model.safetensors'
             convert_japanese(part, converted)
             if not matches(converted, *FILES[name]):
-                raise OSError('F5 Japanese conversion failed verification')
+                raise DownloadError('verification')
             part = converted
         part.replace(target)
+        return url != original
 
 
 def install_model(key, progress=lambda done, total: None):
@@ -111,11 +129,14 @@ def install_model(key, progress=lambda done, total: None):
     sizes = {name: JAPANESE_SIZE if name == JAPANESE else FILES[name][0] for name in names}
     total = sum(sizes.values())
     done = 0
+    prefer_mirror = False
     progress(done, total)
     for name in names:
         target = ROOT / 'models' / name
         if not matches(target, *FILES[name]):
-            download_file(name, target, lambda received: progress(done + received, total))
+            # Reuse the working source for this model instead of timing out on every file.
+            prefer_mirror = download_file(name, target, lambda received: progress(done + received, total),
+                                          prefer_mirror=prefer_mirror)
         done += sizes[name]
         progress(done, total)
 
@@ -128,7 +149,7 @@ def start_install(key):
     """One background transfer at a time, independent of the GPU worker."""
     if not install_lock.acquire(blocking=False):
         return False
-    installation.update(model=key, state='running', done=0, total=0)
+    installation.update(model=key, state='running', done=0, total=0, reason=None)
 
     def report(done, total):
         installation.update(done=done, total=total)
@@ -137,8 +158,12 @@ def start_install(key):
         try:
             install_model(key, report)
             installation['state'] = 'done'
+        except DownloadError as exc:
+            installation.update(state='error', reason=str(exc))
+        except OSError:
+            installation.update(state='error', reason='storage')
         except Exception:
-            installation['state'] = 'error'
+            installation.update(state='error', reason='installation')
         finally:
             install_lock.release()
 
