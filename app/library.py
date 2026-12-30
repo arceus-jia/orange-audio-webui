@@ -13,6 +13,32 @@ verified = {}
 verify_lock = threading.Lock()
 
 
+def has_own_files(key):
+    # Shared dependencies alone do not constitute a partially installed model.
+    own = set(MODELS[key]['files'])
+    for other, entry in MODELS.items():
+        if other != key:
+            own.difference_update(entry['files'])
+    return any((ROOT / 'models' / name).is_file() for name in own)
+
+
+def remove_model(key):
+    """Remove only manifest files no other installed model needs."""
+    names = set(MODELS[key]['files'])
+    for other, entry in MODELS.items():
+        if other != key and not names.isdisjoint(entry['files']) and has_own_files(other):
+            names.difference_update(entry['files'])
+    root = ROOT / 'models'
+    paths = [root / name for name in names]
+    # Check every path before deleting anything. Never follow links or junctions.
+    for path in paths:
+        if (not path.is_relative_to(root) or '..' in path.parts or path.is_symlink()
+                or path.resolve() != path.absolute() or (path.exists() and not path.is_file())):
+            raise OSError('Invalid model file')
+    for path in paths:
+        path.unlink(missing_ok=True)
+
+
 def inspect_model(key, verify=False):
     entry = MODELS[key]
     total = 0
@@ -34,11 +60,8 @@ def inspect_model(key, verify=False):
                 bad = True
         except OSError:
             bad = True
-    # Shared dependencies alone do not constitute a partially installed model.
-    primary = {'seed-v1': 'Seed-VC/DiT_seed_v2_uvit_whisper_small_wavenet_bigvgan_pruned.pth',
-               'seed-v2': 'Seed-VC/v2/cfm_small.pth'}.get(key, entry['files'][0])
     state = 'ready' if not bad else 'broken'
-    if bad and not (ROOT / 'models' / primary).exists():
+    if bad and not has_own_files(key):
         state = 'missing'
     return dict(state=state, size=round(total / 1e9, 2), archive=entry['archive'],
                 version=entry['version'], vram=entry['vram'])

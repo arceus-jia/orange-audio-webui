@@ -11,6 +11,43 @@ import library
 
 
 class ModelDownloadTest(unittest.TestCase):
+    def test_delete_preserves_other_models_and_user_files(self):
+        for first, second in (("f5-ja", "f5"), ("f5", "f5-ja"), ("seed-v1", "seed-v2"), ("seed-v2", "seed-v1")):
+            with self.subTest(model=first), TemporaryDirectory() as folder, patch.object(library, "ROOT", Path(folder)):
+                root = Path(folder) / "models"
+                names = set(library.MODELS[first]["files"] + library.MODELS[second]["files"])
+                for name in names:
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).write_bytes(b"x")
+                custom = (root / library.MODELS[first]["files"][0]).with_name("my-model.bin")
+                custom.write_bytes(b"mine")
+                with patch.dict(library.FILES, {name: [1, hashlib.sha256(b"x").hexdigest()] for name in names}):
+                    library.remove_model(first)
+                    self.assertEqual(library.inspect_model(first)["state"], "missing")
+                    self.assertEqual(library.inspect_model(second, verify=True)["state"], "ready")
+                    library.remove_model(second)
+                    self.assertFalse(any((root / name).exists() for name in names))
+                    self.assertEqual(custom.read_bytes(), b"mine")
+
+    def test_delete_rejects_linked_directory_before_touching_files(self):
+        with TemporaryDirectory() as folder, patch.object(library, "ROOT", Path(folder)):
+            root = Path(folder) / "models"
+            weight = root / library.MODELS["f5"]["files"][0]
+            weight.parent.mkdir(parents=True)
+            weight.write_bytes(b"keep")
+            other = Path(folder) / "other"
+            other.mkdir()
+            config = other / "config.yaml"
+            config.write_bytes(b"keep")
+            try:
+                (root / "vocos").symlink_to(other, target_is_directory=True)
+            except OSError:
+                self.skipTest("Creating symlinks is unavailable")
+            with self.assertRaises(OSError):
+                library.remove_model("f5")
+            self.assertTrue(weight.exists())
+            self.assertTrue(config.exists())
+
     def test_download_and_verify(self):
         name, = library.MODELS["roformer"]["files"]
         expected = [4, hashlib.sha256(b"good").hexdigest()]

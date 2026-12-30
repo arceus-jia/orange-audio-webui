@@ -1,5 +1,6 @@
 """Local web page. Each form submission returns its audio, transcript or score directly."""
 import argparse
+from contextlib import ExitStack
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -151,6 +152,20 @@ class Page(BaseHTTPRequestHandler):
             return self.send_error(404)
         self.send((WEB / name).read_bytes(), ASSETS[name])
 
+    def remove_model(self, key):
+        with ExitStack() as locks:
+            for lock in (library.install_lock, QUEUE, library.verify_lock):
+                if not lock.acquire(blocking=False):
+                    return self.send("busy", status=409)
+                locks.callback(lock.release)
+            if GPU.key == key and GPU.release() == "busy":
+                return self.send("busy", status=409)
+            try:
+                library.remove_model(key)
+            except (OSError, RuntimeError):
+                return self.send("failed", status=500)
+        return self.send(json.dumps(library.inventory()), "application/json")
+
     def do_POST(self):
         if self.path != "/":
             return self.send_error(404)
@@ -172,16 +187,22 @@ class Page(BaseHTTPRequestHandler):
             return self.send(json.dumps(bool(job)), "application/json")
         if action == "install-status":
             return self.send(json.dumps(library.installation.copy()), "application/json")
-        if action == "install-model":
+        if action in ("install-model", "remove-model"):
             key = self.headers.get("X-Model", "")
             if key not in worker.CATALOG or key not in self.server.installable:
                 return self.send_error(403)
             if (key.startswith("ace-") or key == "sheetsage2") and not self.music_access():
                 return self.send_error(403)
+            if action == "remove-model":
+                if not self.server.manage_models:
+                    return self.send_error(403)
+                return self.remove_model(key)
             if key.startswith("ace-") and self.headers.get("X-ACE-Terms") != "accepted":
                 return self.send_error(403)
-            if self.server.shared and library.inspect_model(key)["state"] != "missing":
-                return self.send_error(403)
+            if self.server.shared:
+                state = library.inspect_model(key)["state"]
+                if state == "ready" or (state == "broken" and not self.server.manage_models):
+                    return self.send_error(403)
             return self.send(json.dumps(library.start_install(key)), "application/json")
         if action == "inventory":
             return self.send(json.dumps(library.inventory()), "application/json")
@@ -301,6 +322,8 @@ def main():
     parser.add_argument("--listen", action="store_true", help="serve on the network, keep results in the browser only")
     parser.add_argument("--allow-install", action="append", choices=worker.CATALOG, default=[],
                         help="permit visitors to install this missing model on a shared host (repeatable)")
+    parser.add_argument("--manage-models", action="store_true",
+                        help="allow all visitors to install and delete models on a trusted shared host")
     parser.add_argument("--allow-host", action="append", default=[], help="additional Host header, including port")
     parser.add_argument("--music-key-file", type=Path, help="require a private link for music on a shared server")
     parser.add_argument("--no-browser", action="store_true")
@@ -321,7 +344,8 @@ def main():
     bind = "0.0.0.0" if args.listen else "127.0.0.1"
     with ThreadingHTTPServer((bind, args.port), Page) as server:
         server.shared = args.listen
-        server.installable = args.allow_install if args.listen else list(worker.CATALOG)
+        server.manage_models = not args.listen or args.manage_models
+        server.installable = list(worker.CATALOG) if server.manage_models else args.allow_install
         server.music_key = key
         server.allowed_hosts = {f"localhost:{server.server_port}", *args.allow_host}
         server.settings_lock = threading.Lock()
@@ -332,7 +356,7 @@ def main():
         server.settings = preferences({} if args.listen else saved)
         GPU.set_idle(server.settings["idle"] * 60)
         server.config = {"gpu": gpu, "models": worker.CATALOG, "shared": args.listen, "privateMusic": bool(key),
-                         "sources": library.sources(), "installable": server.installable,
+                         "sources": library.sources(), "installable": server.installable, "manageModels": server.manage_models,
                          "windowsVersion": VERSION if PORTABLE else None}
         server.page = (WEB / "index.html").read_text(encoding="utf-8").replace("__VERSION__", VERSION)
         url = f"http://127.0.0.1:{server.server_port}/"

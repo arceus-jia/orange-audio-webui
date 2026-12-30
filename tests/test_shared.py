@@ -15,6 +15,7 @@ class SharedTest(unittest.TestCase):
     def setUp(self):
         self.server = HTTPServer(("127.0.0.1", 0), launch.Page)
         self.server.shared = True
+        self.server.manage_models = False
         self.server.installable = []
         self.server.music_key = b"test-only"
         self.server.settings = launch.preferences({})
@@ -60,6 +61,35 @@ class SharedTest(unittest.TestCase):
                 inspect.return_value = {"state": state}
                 self.assertEqual(self.post(headers), 403)
             start.assert_called_once_with("restore")
+            self.server.manage_models = True
+            self.assertEqual(self.post(headers), 200)
+            inspect.return_value = {"state": "ready"}
+            self.assertEqual(self.post(headers), 403)
+
+    def test_delete_needs_management_access_and_an_idle_worker(self):
+        headers = {"X-Workbench": "remove-model", "X-Model": "restore"}
+        self.server.installable = list(launch.worker.CATALOG)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(launch.library, "ROOT", Path(tmp)), \
+                patch.object(launch.GPU, "key", "restore"), patch.object(launch.GPU, "release") as release:
+            target = Path(tmp) / "models" / launch.library.MODELS["restore"]["files"][0]
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"model")
+            self.assertEqual(self.post(headers), 403)
+            self.server.manage_models = True
+            self.assertEqual(self.post({**headers, "Origin": "https://untrusted.test"}), 403)
+            self.assertEqual(self.post({**headers, "X-Model": "../cache"}), 403)
+            self.assertEqual(self.post({**headers, "X-Model": "ace-q4"}), 403)
+            for lock in (launch.QUEUE, launch.library.install_lock, launch.library.verify_lock):
+                with lock:
+                    self.assertEqual(self.post(headers), 409)
+            release.assert_not_called()
+            release.return_value = "busy"
+            self.assertEqual(self.post(headers), 409)
+            self.assertTrue(target.exists())
+            release.return_value = "released"
+            self.assertEqual(self.post(headers), 200)
+            self.assertEqual(release.call_count, 2)
+            self.assertFalse(target.exists())
 
     def test_transcript_is_returned_without_music_key_or_wav(self):
         headers = {"Content-Type": "multipart/form-data"}

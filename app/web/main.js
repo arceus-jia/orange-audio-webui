@@ -15,7 +15,7 @@ const drafts = {},
   selected = {},
   working = {},
   tasks = {};
-let {models, sources, installable, gpu, settings, inventory, shared, privateMusic, windowsVersion} = JSON.parse($("config").textContent);
+let {models, sources, installable, manageModels, gpu, settings, inventory, shared, privateMusic, windowsVersion} = JSON.parse($("config").textContent);
 let musicKey = "";
 if (shared) {
   $("idle").closest("label").hidden = $("folder").hidden = true;
@@ -555,6 +555,27 @@ $("save-models").onclick = () => {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 };
+async function removeModel(id, button) {
+  const name = tr(models[id].name);
+  const prompt = shared
+    ? "确认从服务器删除这个模型？所有访客都要等重新安装后才能使用。"
+    : "确认从本机删除这个模型？下次使用需要重新安装。";
+  if (!confirm(name + "\n\n" + tr(prompt) + "\n" + tr("会保留其他模型需要的文件和你的作品。"))) return;
+  button.disabled = true;
+  try {
+    inventory = await control("remove-model", id);
+    installFailures.delete(id);
+    refreshModels();
+    checkModel();
+    $("scan-info").textContent = name + " · " + tr("已删除");
+  } catch (err) {
+    if (err.message === "409") return alert(tr("正在推理、下载或校验，请稍后再试。"));
+    await scan();
+    alert(tr("删除未完成，请检查文件是否被占用、目录是否可写或包含符号链接。"));
+  } finally {
+    button.disabled = false;
+  }
+}
 function inventoryRow(id) {
   const info = inventory[id], m = models[id];
   const row = element("div", "model-row");
@@ -584,6 +605,16 @@ function inventoryRow(id) {
     controls.append(verify, holder);
     row.append(controls);
   }
+  if (manageModels && info.state !== "missing") {
+    const remove = element("button", "secondary remove-model", "删除");
+    remove.type = "button";
+    remove.dataset.id = id;
+    remove.setAttribute("aria-label", tr("删除") + " " + name);
+    remove.onclick = () => removeModel(id, remove);
+    const controls = row.querySelector(".model-controls");
+    if (controls) controls.prepend(remove);
+    else row.append(remove);
+  }
   row.append(downloadOptions(id));
   return row;
 }
@@ -596,7 +627,7 @@ function sourceLink(url, text) {
 }
 function canInstall(id) {
   return installable.includes(id) && inventory[id].state !== "ready" &&
-    (!shared || inventory[id].state === "missing");
+    (manageModels || inventory[id].state === "missing");
 }
 const installFailures = new Map();
 function installError(id, reason) {
@@ -679,6 +710,7 @@ function downloadOptions(id) {
 }
 let downloading = "";
 function displayDownload(id, text) {
+  document.querySelectorAll(".remove-model").forEach(button => button.disabled = !!downloading);
   document.querySelectorAll(".install-model").forEach(button => {
     button.disabled = !!downloading;
     if (button.dataset.id === id) {
@@ -749,7 +781,9 @@ function renderInventory() {
   if (!missing.length) filter.checked = false;
   $("library-count").textContent = tr(shared ? "服务器已安装" : "本机已安装") +
     " " + (ids.length - missing.length) + " / " + ids.length;
-  $("library-hint").textContent = tr(!missing.length
+  $("library-hint").textContent = tr(shared && manageModels
+    ? "开关只影响当前浏览器。删除会影响所有访客，删除后可在原处重新安装。"
+    : !missing.length
     ? "模型已全部安装。可直接在工具页选用，关闭开关会保留文件。"
     : !missing.some(canInstall) ? "缺少的模型请联系管理员安装。手动下载的文件可用于自己的电脑。"
     : shared ? "安装到服务器后，所有访客都能使用。无需逐个下载文件。"
@@ -895,12 +929,12 @@ function paintModel() {
 async function control(action, target) {
   const headers = {"X-Workbench": action};
   if (target) headers["X-Model"] = target;
-  if (action === "install-model") {
+  if (action === "install-model" || action === "remove-model") {
     if (musicKey) headers["X-Music-Key"] = musicKey;
     if (settings.aceTerms) headers["X-ACE-Terms"] = "accepted";
   }
   const res = await fetch("/", {method: "POST", headers, body: ""});
-  if (!res.ok) throw Error();
+  if (!res.ok) throw Error(String(res.status));
   return res.json();
 }
 async function checkModel() {

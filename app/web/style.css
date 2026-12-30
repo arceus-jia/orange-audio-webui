@@ -767,6 +767,8 @@ nav .manage { margin: 15px 8px 0; }
 .model-row small, #no-model small { display: block; font-size: 12px; color: var(--muted); line-height: 1.65; }
 .model-row .setting { padding: 0; border: 0; }
 .model-row .secondary { font-size: 12px; padding: 6px 9px; }
+.model-row .remove-model { color: #a33a2b; }
+.model-row > .remove-model { grid-column: 1 / -1; justify-self: start; }
 .model-row .warning, #no-model .warning { color: #9d3a15; }
 .model-row > small, .model-sources { grid-column: 1 / -1; }
 .model-row .install-model { grid-column: 2; grid-row: 1; }
@@ -807,6 +809,7 @@ nav .manage { margin: 15px 8px 0; }
   #library { padding: 16px; }
   .model-row { column-gap: 8px; }
   .model-controls { gap: 6px; }
+  .model-controls:has(.remove-model) { grid-column: 1 / -1; padding-block: 5px; }
   #library .library-actions { gap: 7px; }
   #library .library-actions button { padding: 7px; font-size: 12px; }
   .model-row .install-model { padding: 9px; }
