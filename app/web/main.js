@@ -559,12 +559,10 @@ function inventoryRow(id) {
   const info = inventory[id], m = models[id];
   const row = element("div", "model-row");
   const detail = element("div", "details");
-  const [name, status, install] = modelDetails(id);
+  const [name, status] = modelDetails(id);
   const low = gpu.memory && gpu.memory < info.vram;
   detail.append(element("strong", "", name),
-    element("small", info.state === "broken" || low ? "warning" : "", status),
-    element("small", "", install));
-  detail.append(downloadOptions(id));
+    element("small", info.state === "broken" || low ? "warning" : "", status));
   row.append(detail);
   if (info.state === "ready") {
     const verify = element("button", "secondary", "校验");
@@ -582,8 +580,11 @@ function inventoryRow(id) {
     };
     const holder = element("label", "setting");
     holder.append(toggle);
-    row.append(verify, holder);
+    const controls = element("div", "model-controls");
+    controls.append(verify, holder);
+    row.append(controls);
   }
+  row.append(downloadOptions(id));
   return row;
 }
 function sourceLink(url, text) {
@@ -598,26 +599,50 @@ function canInstall(id) {
     (!shared || inventory[id].state === "missing");
 }
 function downloadOptions(id) {
-  const box = element("div", "model-sources");
+  const box = document.createDocumentFragment();
   const files = Object.entries(sources[id]);
   const main = id.startsWith("seed-") ? "Seed-VC" : id;
   const url = (files.find(([name]) => name.startsWith(main + "/")) || files[0])[1];
   const zenodo = url.startsWith("https://zenodo.org/");
-  const links = element("div", "source-links");
-  links.append(zenodo ? sourceLink(url.split("/files/")[0], "Zenodo ↗")
-    : sourceLink(url.slice(0, url.lastIndexOf("/")).replace("/resolve/", "/tree/"), "Hugging Face ↗"));
-  if (inventory[id].archive) {
+  const provider = zenodo ? "Zenodo" : "Hugging Face";
+  if (canInstall(id)) {
+    const start = element("button", "primary install-model", shared ? "安装到服务器" : "安装到本机");
+    start.type = "button";
+    start.dataset.id = id;
+    start.onclick = () => installModel(id);
+    const note = element("small", "install-note");
+    note.hidden = true;
+    note.setAttribute("role", "status");
+    const info = element("small", "auto-source", provider + " · " +
+      tr("自动下载并校验 {n} 个文件").replace("{n}", files.length));
+    if (id.startsWith("ace-")) info.append(" · ", sourceLink("/ace-license.txt", "查看 ACE 许可与使用政策 ↗"));
+    if (id === "roformer") info.append(" · " + tr("歌曲六轨请先核对上游使用授权。"));
+    box.append(start, note, info);
+  } else if (inventory[id].state !== "ready") {
+    box.append(element("small", "warning", "请联系工作台管理员安装此模型，或选择其他可用模型。"));
+  }
+
+  const more = element("details", "model-sources");
+  more.append(element("summary", "", "手动下载与来源"));
+  const archive = inventory[id].archive;
+  if (archive) {
+    const drives = element("div", "source-links");
     for (const drive of document.querySelectorAll(".guide-links .drive")) {
       if ((id.startsWith("seed-") || id === "bandit") && drive.hostname === "pan.quark.cn") continue;
-      const link = drive.cloneNode(true);
-      link.className = "";
-      links.append(link);
+      drives.append(sourceLink(drive.href, drive.textContent));
     }
+    more.append(element("code", "", "03_模型 / " + archive), drives, element("small", "", windowsVersion || shared
+      ? "把 ZIP 放在「启动.bat」旁，解压到当前文件夹，然后重新扫描。"
+      : "把 ZIP 解压到含有 install.py 的项目目录，然后重新扫描。"));
   }
+  const home = zenodo ? url.split("/files/")[0] : url.slice(0, url.lastIndexOf("/")).replace("/resolve/", "/tree/");
+  const links = element("div", "source-links");
+  links.append(sourceLink(home, tr("查看来源") + " · " + provider + " ↗"));
+  if (id === "roformer" && !canInstall(id)) links.append(element("small", "", "歌曲六轨请先核对上游使用授权。"));
   const manual = element("details", "manual-files");
-  manual.append(element("summary", "", "文件直链"));
+  manual.append(element("summary", "", tr("原始文件与路径") + " (" + files.length + ")"));
   manual.append(element("small", "", id === "f5-ja"
-    ? "日语原始权重需要转换，请使用「下载并安装」或网盘 ZIP。"
+    ? "日语原始权重需要转换，请使用一键安装或网盘 ZIP。"
     : "手动安装时，请按下列路径保存所有文件，再重新扫描并校验。"));
   for (const [name, path] of files) {
     const row = element("div", "source-links");
@@ -626,26 +651,20 @@ function downloadOptions(id) {
     if (!zenodo) row.append(sourceLink(path.replace("huggingface.co/", "hf-mirror.com/") + "?download=true", "国内镜像 ↗"));
     manual.append(row);
   }
-  links.append(manual);
-  if (id === "roformer") box.append(element("small", "", "歌曲六轨请先核对上游使用授权。"));
-  if (canInstall(id)) {
-    if (id.startsWith("ace-")) box.append(sourceLink("/ace-license.txt", "查看 ACE 许可与使用政策 ↗"));
-    const start = element("button", "secondary install-model", shared ? "下载并安装到服务器" : "下载并安装");
-    start.type = "button";
-    start.dataset.id = id;
-    start.onclick = () => installModel(id);
-    const note = element("small", "install-note");
-    note.setAttribute("role", "status");
-    box.append(start, note);
-  }
-  box.append(links);
+  more.append(links, manual);
+  box.append(more);
   return box;
 }
 let downloading = "";
 function displayDownload(id, text) {
   document.querySelectorAll(".install-model").forEach(button => {
     button.disabled = !!downloading;
-    if (button.dataset.id === id) button.nextElementSibling.textContent = text;
+    if (button.dataset.id === id) {
+      button.textContent = downloading ? tr("安装中…") : tr(shared ? "安装到服务器" : "安装到本机");
+      const note = button.nextElementSibling;
+      note.textContent = text;
+      note.hidden = !text;
+    }
   });
 }
 async function installModel(id, resume = false) {
@@ -677,6 +696,7 @@ async function installModel(id, resume = false) {
     }
     inventory = await control("inventory");
     if (inventory[id].state !== "ready") throw Error();
+    $("scan-info").textContent = tr(models[id].name) + " · " + tr("已安装");
     refreshModels(false);
     if ($("model").value === id) {
       selectGroup(group);
@@ -684,16 +704,32 @@ async function installModel(id, resume = false) {
     } else if (group === models[id].group) modelOptions($("model").value);
     else if ((id === "sheetsage2" && group === "music") || (id === "moss" && group === "tts")) selectGroup(group);
   } catch {
-    message = tr("安装未完成。可重试，或在模型管理中手动下载。");
+    message = tr("安装未完成。可重试，或展开「手动下载与来源」。");
   } finally {
     downloading = "";
     displayDownload(id, message);
   }
 }
-function refreshModels(updateForm = true) {
-  $("inventory").replaceChildren(...Object.keys(models).map(inventoryRow));
-  if (updateForm) selectGroup(group);
+function renderInventory() {
+  const ids = Object.keys(models);
+  const missing = ids.filter(id => inventory[id].state !== "ready");
+  const filter = $("missing-only");
+  filter.parentElement.hidden = !missing.length;
+  if (!missing.length) filter.checked = false;
+  $("library-count").textContent = tr(shared ? "服务器已安装" : "本机已安装") +
+    " " + (ids.length - missing.length) + " / " + ids.length;
+  $("library-hint").textContent = tr(!missing.length
+    ? "模型已全部安装。可直接在工具页选用，关闭开关会保留文件。"
+    : !missing.some(canInstall) ? "缺少的模型请联系管理员安装。手动下载的文件可用于自己的电脑。"
+    : shared ? "安装到服务器后，所有访客都能使用。无需逐个下载文件。"
+    : "点「安装到本机」即可自动下载全部文件，安装期间请保留启动窗口。");
+  $("inventory").replaceChildren(...(filter.checked ? missing : ids).map(inventoryRow));
   if (downloading) displayDownload(downloading, tr("正在下载并校验，可继续使用其他工具。"));
+}
+$("missing-only").onchange = renderInventory;
+function refreshModels(updateForm = true) {
+  renderInventory();
+  if (updateForm) selectGroup(group);
 }
 async function scan(id) {
   const message = $("library").open ? $("scan-info") : $("rescan-note");
@@ -712,10 +748,10 @@ async function scan(id) {
 }
 document.querySelectorAll(".manage").forEach(btn => btn.onclick = () => {
   if (dialog.open) dialog.close();
-  $("library-hint").textContent = tr(shared
-    ? "这里显示服务器上的模型。下载并安装到服务器后，所有访客都能使用。网盘和文件直链可用于自己的电脑。"
-    : "未安装的模型可直接下载并自动校验，也可以在网盘「03_模型」查找 ZIP。未上架的模型请直接下载。");
+  $("missing-only").checked = false;
+  renderInventory();
   $("library").showModal();
+  $("library").scrollTop = 0;
   scan();
 });
 $("library-close").onclick = () => $("library").close();
@@ -750,18 +786,10 @@ function showInstall(id) {
   const info = inventory[id];
   const disabled = info.state === "ready";
   const local = !disabled && !shared;
-  $("model-state").textContent = tr(models[id].name) + " · " + info.size + " GB · " + tr("建议显存") + " " + info.vram + " GB";
+  $("model-state").textContent = tr(modelStatus(id)) + " · " + info.size + " GB · " + tr("建议显存") + " " + info.vram + " GB";
   $("download-offer").replaceChildren(...(disabled ? [] : [downloadOptions(id)]));
   if (downloading) displayDownload(downloading, tr("正在下载并校验，可继续使用其他工具。"));
-  $("zip-offer").hidden = !local || !info.archive;
-  if (!$("zip-offer").hidden) {
-    $("model-archive").textContent = info.archive;
-    $("zip-help").textContent = tr(windowsVersion
-      ? "把 ZIP 放在「启动.bat」旁，解压到当前文件夹，然后重新扫描。"
-      : "把 ZIP 解压到含有 install.py 的项目目录，然后重新扫描。");
-  }
-  $("model-help").textContent = tr(disabled ? "在「模型管理」里打开这个模型的开关即可。"
-    : shared && !canInstall(id) ? "请联系工作台管理员安装此模型，或选择其他可用模型。" : "");
+  $("model-help").textContent = disabled ? tr("在「模型管理」里打开这个模型的开关即可。") : "";
   $("model-rescan").hidden = disabled;
   $("install-guide").hidden = !local;
   $("rescan-note").textContent = "";

@@ -748,31 +748,47 @@ nav .manage { margin: 15px 8px 0; }
 }
 #library::backdrop { background: #2d1a0b5c; }
 #library-title { font-size: 20px; }
-.library-actions, .model-row { display: flex; gap: 10px; align-items: center; }
+.library-summary, .model-controls, .library-actions { display: flex; gap: 10px; align-items: center; }
+.library-summary { justify-content: space-between; flex-wrap: wrap; margin-top: 14px; font-size: 14px; color: var(--accent); }
+.library-summary label { color: var(--ink); font-size: 13px; cursor: pointer; }
+.library-summary input { accent-color: var(--accent); vertical-align: middle; margin-right: 6px; }
 .library-actions { margin: 14px 0; flex-wrap: wrap; }
-#scan-info { font-size: 13px; color: var(--accent); }
-.model-row { border-top: 1px solid var(--line); padding: 13px 0; }
-.model-row .details { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#scan-info { font-size: 13px; color: var(--accent); overflow-wrap: anywhere; }
+.model-row {
+  border-top: 1px solid var(--line);
+  padding: 13px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 12px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
 .model-row strong { font-size: 14px; display: block; }
-.model-row small { display: block; font-size: 12px; color: var(--muted); line-height: 1.65; }
+.model-row small, #no-model small { display: block; font-size: 12px; color: var(--muted); line-height: 1.65; }
 .model-row .setting { padding: 0; border: 0; }
 .model-row .secondary { font-size: 12px; padding: 6px 9px; }
-.model-row .warning { color: #9d3a15; }
+.model-row .warning, #no-model .warning { color: #9d3a15; }
+.model-row > small, .model-sources { grid-column: 1 / -1; }
+.model-row .install-model { grid-column: 2; grid-row: 1; }
+.install-model { width: auto; padding: 9px 13px; font-size: 13px; background: var(--accent); }
+.install-model:hover:enabled { background: #993407; }
 #model { text-overflow: ellipsis; }
 #no-model { font-size: 14px; }
-#no-model a:not(.secondary) { color: var(--accent); font-size: 13px; }
-#model-archive { display: block; margin-top: 6px; overflow-wrap: anywhere; user-select: all; }
-#no-model .library-actions { margin: 10px 0; }
+#no-model a:not(.secondary), .model-row a { color: var(--accent); font-size: 13px; }
+#no-model .library-actions, #download-offer:not(:empty) { margin: 12px 0; }
 #no-model .secondary { font-size: 13px; padding: 7px 11px; }
-.model-sources { margin-top: 7px; font-size: 13px; overflow-wrap: anywhere; }
-.source-links { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-top: 5px; }
-.manual-files { margin: 0; padding: 0; border: 0; }
-.manual-files summary { color: var(--accent); cursor: pointer; font-size: 13px; }
-.manual-files[open] { width: 100%; padding-bottom: 8px; }
-.model-sources small { display: block; line-height: 1.65; color: var(--muted); }
+#no-model .install-model { margin-bottom: 6px; }
+#no-model .model-sources { margin-top: 8px; }
+.model-sources, .manual-files { margin: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+.model-sources summary { width: fit-content; font-size: 13px; color: var(--muted); font-weight: 500; padding: 3px 0; }
+.model-sources summary:hover, .model-sources[open] > summary { color: var(--accent); }
+.model-sources[open] { background: var(--bg); border-radius: 8px; padding: 8px 12px; margin-top: 5px; }
+.model-sources code { display: block; margin-top: 6px; font-size: 12px; user-select: all; }
+.source-links { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0; }
+.source-links a { min-width: 0; }
 #compare { margin-top: 12px; }
-.install-note:not(:empty) { margin-top: 6px; }
-#no-model .install-model { color: white; background: var(--accent); border-color: var(--accent); }
+.model-row .install-note, #no-model .install-note { color: var(--accent); }
+.model-row .install-note:not([hidden]) + .auto-source, #no-model .install-note:not([hidden]) + .auto-source { display: none; }
 #music-credit { margin: -6px 0 20px; font-size: 14px; line-height: 1.6; }
 #music-credit a { color: var(--accent); font-weight: 650; }
 #consent { border: 1px solid var(--line); background: white; padding: 20px; border-radius: 12px; margin-top: 15px; }
@@ -780,7 +796,12 @@ nav .manage { margin: 15px 8px 0; }
 #in-lyrics { min-height: 133px; }
 @media (max-width: 660px) {
   #library { padding: 16px; }
-  .model-row { gap: 6px; }
+  .model-row { column-gap: 8px; }
+  .model-controls { gap: 6px; }
+  #library .library-actions { gap: 7px; }
+  #library .library-actions button { padding: 7px; font-size: 12px; }
+  .model-row .install-model { padding: 9px; }
+  .model-sources summary { padding-block: 6px; }
   .model-row .secondary { padding: 6px; }
 }
 #library > .settings-actions, #settings-form > .settings-actions:first-child {
@@ -995,7 +1016,7 @@ nav .manage { margin: 15px 8px 0; }
 .guide-links .update-heading { justify-content: space-between; align-items: center; margin: 0; }
 #update-state:empty { display: none; }
 #update-notes { padding-left: 1.5em; font-size: 14px; line-height: 1.5; }
-.guide-models .hint a, .model-row .details a { color: var(--accent); font-size: 13px; }
+.guide-models .hint a { color: var(--accent); font-size: 13px; }
 nav .update-available { position: relative; }
 nav .update-available::after {
   content: "";
@@ -1007,4 +1028,3 @@ nav .update-available::after {
   top: 6px;
   right: 5px;
 }
-.install-six { display: block; margin-top: 8px; }
