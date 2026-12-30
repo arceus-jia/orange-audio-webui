@@ -764,7 +764,15 @@ nav .manage { margin: 15px 8px 0; }
 #model-archive { display: block; margin-top: 6px; overflow-wrap: anywhere; user-select: all; }
 #no-model .library-actions { margin: 10px 0; }
 #no-model .secondary { font-size: 13px; padding: 7px 11px; }
-#six-offer .install-six { color: white; background: var(--accent); border-color: var(--accent); }
+.model-sources { margin-top: 7px; font-size: 13px; overflow-wrap: anywhere; }
+.source-links { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-top: 5px; }
+.manual-files { margin: 0; padding: 0; border: 0; }
+.manual-files summary { color: var(--accent); cursor: pointer; font-size: 13px; }
+.manual-files[open] { width: 100%; padding-bottom: 8px; }
+.model-sources small { display: block; line-height: 1.65; color: var(--muted); }
+#compare { margin-top: 12px; }
+.install-note:not(:empty) { margin-top: 6px; }
+#no-model .install-model { color: white; background: var(--accent); border-color: var(--accent); }
 #music-credit { margin: -6px 0 20px; font-size: 14px; line-height: 1.6; }
 #music-credit a { color: var(--accent); font-weight: 650; }
 #consent { border: 1px solid var(--line); background: white; padding: 20px; border-radius: 12px; margin-top: 15px; }
@@ -954,7 +962,7 @@ nav .manage { margin: 15px 8px 0; }
 }
 @media (max-width: 820px) {
   nav { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
-  nav .manage { margin: 0; }
+  nav .manage { margin: 0; grid-column: 1 / -1; min-height: 32px; }
   nav .manage, nav a, html:lang(en) nav a {
     justify-content: center;
     text-align: center;

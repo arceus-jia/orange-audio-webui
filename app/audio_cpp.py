@@ -1,4 +1,4 @@
-"""ACE Music, SheetSage2 MOSS and BS-RoFormer via the in-process audio.cpp 0.9.9 library."""
+"""Audio generation, transcription, separation and repair via the in-process audio.cpp 0.9.9 library."""
 from ctypes import (CDLL, POINTER, Structure, byref, c_char_p, c_float, c_int,
                     c_int64, c_size_t, c_void_p, string_at)
 from functools import cache
@@ -57,6 +57,8 @@ class AudioModel:
             self.check(create(None, byref(reg)))
             if name == 'moss':
                 family, task = b'moss_transcribe_diarize', b'asr'
+            elif name in ('denoise', 'restore', 'isolate'):
+                family, task = (b'voice_isolator' if name == 'isolate' else b'mossformer2'), b's2s'
             elif name == 'roformer':
                 family, task = b'bs_roformer', b'sep'
             elif name == 'sheetsage2':
@@ -122,6 +124,32 @@ class AudioModel:
                     raise ValueError('Invalid RoFormer output')
                 tracks[key.value.decode()] = np.ctypeslib.as_array(samples, shape=pcm.shape).copy()
             return tracks
+        finally:
+            self.lib.audiocpp_result_free(result)
+            self.lib.audiocpp_request_free(req)
+
+    def repair(self, source, target):
+        import numpy as np
+        import soundfile as sf
+        pcm, rate = sf.read(source, dtype='float32')
+        if rate != 48000 or pcm.ndim != 1:
+            raise ValueError('Expected 48 kHz mono speech')
+        req, result = self.request(), c_void_p()
+        try:
+            self.check(self.set_audio(req, pcm.ctypes.data_as(POINTER(c_float)), len(pcm), rate, 1))
+            self.check(self.run(self.session, req, byref(result)))
+            samples, frames, hz, channels = POINTER(c_float)(), c_size_t(), c_int(), c_int()
+            self.check(self.audio(result, byref(samples), byref(frames), byref(hz), byref(channels)))
+            if (not samples or not frames.value or channels.value != 1 or hz.value != rate
+                    or abs(frames.value - len(pcm)) > 256):
+                raise ValueError('Invalid speech repair output')
+            out = np.ctypeslib.as_array(samples, shape=(frames.value,))
+            if not np.isfinite(out).all():
+                raise ValueError('Non-finite speech repair output')
+            # SR may omit the last partial hop. Keep the original timeline for A/B playback.
+            if len(out) < len(pcm):
+                out = np.pad(out, (0, len(pcm) - len(out)))
+            sf.write(target, out[:len(pcm)] / max(1., np.max(np.abs(out))), rate, subtype='PCM_16')
         finally:
             self.lib.audiocpp_result_free(result)
             self.lib.audiocpp_request_free(req)

@@ -147,10 +147,11 @@ def render_tracks(job, model, tracks):
 def execute(job):
     params = json.loads((job / "params.json").read_text(encoding="utf-8"))
     model = params["model"]
+    repair = CATALOG[model]["group"] == "repair"
     if model == "bandit":
         from bandit import load_bandit
         engine = load_bandit()
-    elif model in ("moss", "sheetsage2", "roformer") or model.startswith("ace-"):
+    elif repair or model in ("moss", "sheetsage2", "roformer") or model.startswith("ace-"):
         from audio_cpp import load_audio_model
         engine = load_audio_model(model)
     else:
@@ -166,7 +167,9 @@ def execute(job):
         return {"segments": segments}
     if model == "sheetsage2":
         return {"abc": engine.transcribe(job / "source.wav"), "duration": params["duration_sec"]}
-    if model.startswith("ace-"):
+    if repair:
+        engine.repair(job / "source.wav", job / "render.wav")
+    elif model.startswith("ace-"):
         score = engine.generate(job / "render.wav", params)
         if params.get("compose"):
             return {"abc": score, "seed": params["seed"], "duration": params["duration_sec"]}

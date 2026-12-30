@@ -1031,5 +1031,53 @@
         "hint": "最长 5 分钟，小于 48 MB。支持 WAV、MP3、M4A、FLAC 或带声音的 MP4。"
       }
     ]
+  },
+  "denoise": {
+    "group": "repair",
+    "name": "录音降噪 · MossFormer2 SE",
+    "meta": "风扇、街道与底噪 · 48 kHz",
+    "intro": "保留说话声，减轻风扇、空调或街道噪声。适合手机录音、口播和配音素材。",
+    "fields": [
+      {
+        "key": "source",
+        "type": "audio",
+        "label": "待修复音频",
+        "sampleRate": 48000,
+        "maxSeconds": 300,
+        "hint": "最长 5 分钟，小于 48 MB。支持音频或带声音的 MP4，输出 48 kHz 单声道 WAV。"
+      }
+    ]
+  },
+  "isolate": {
+    "group": "repair",
+    "name": "前景人声提取 · Inworld",
+    "meta": "背景音乐与环境声 · 48 kHz",
+    "intro": "突出靠近麦克风的人声，尽量压低背景音乐和杂音。多人同时讲话时，无法指定只保留某个人。",
+    "fields": [
+      {
+        "key": "source",
+        "type": "audio",
+        "label": "待修复音频",
+        "sampleRate": 48000,
+        "maxSeconds": 300,
+        "hint": "最长 5 分钟，小于 48 MB。支持音频或带声音的 MP4，输出 48 kHz 单声道 WAV。"
+      }
+    ]
+  },
+  "restore": {
+    "group": "repair",
+    "name": "高频修复 · MossFormer2 SR",
+    "meta": "电话与老录音 · 48 kHz",
+    "intro": "为发闷的窄带人声补充高频。补出的细节是模型估计，清晰的全频录音可能保持原样。",
+    "fields": [
+      {
+        "key": "source",
+        "type": "audio",
+        "label": "待修复音频",
+        "sampleRate": 48000,
+        "maxSeconds": 300,
+        "hint": "最长 5 分钟，小于 48 MB。支持音频或带声音的 MP4，输出 48 kHz 单声道 WAV。"
+      }
+    ]
   }
 }

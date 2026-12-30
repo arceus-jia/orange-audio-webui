@@ -54,4 +54,7 @@ class InstallTest(unittest.TestCase):
                 self.assertIn(download.MODELS["moss"]["files"][0], paths)
                 self.assertIn(download.MODELS["bandit"]["files"][0], paths)
                 self.assertNotIn(download.MODELS["roformer"]["files"][0], paths)
+                self.assertIn(download.MODELS["denoise"]["files"][0], paths)
+                for key in ("isolate", "restore"):
+                    self.assertEqual(download.MODELS[key]["files"][0] in paths, preset == "full")
                 self.assertNotIn(download.MODELS[unwanted]["files"][0], paths)

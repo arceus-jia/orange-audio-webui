@@ -15,6 +15,7 @@ class SharedTest(unittest.TestCase):
     def setUp(self):
         self.server = HTTPServer(("127.0.0.1", 0), launch.Page)
         self.server.shared = True
+        self.server.installable = []
         self.server.music_key = b"test-only"
         self.server.settings = launch.preferences({})
         self.server.allowed_hosts = {"example.test"}
@@ -42,6 +43,23 @@ class SharedTest(unittest.TestCase):
         self.assertEqual(self.post({**status, "Host": "untrusted.test"}), 403)
         for action in ("folder", "settings", "cancel-score"):
             self.assertEqual(self.post({"X-Workbench": action}), 403)
+
+    def test_install_only_allowed_missing_models(self):
+        headers = {"X-Workbench": "install-model", "X-Model": "restore"}
+        with patch.object(launch.library, "start_install", return_value=True) as start, \
+                patch.object(launch.library, "inspect_model", return_value={"state": "missing"}) as inspect:
+            self.assertEqual(self.post(headers), 403)
+            self.server.installable = ["restore", "ace-q4"]
+            self.assertEqual(self.post({**headers, "X-Model": "isolate"}), 403)
+            self.assertEqual(self.post({**headers, "X-Model": "unknown"}), 403)
+            self.assertEqual(self.post({**headers, "Origin": "https://untrusted.test"}), 403)
+            self.assertEqual(self.post({**headers, "X-Model": "ace-q4", "X-ACE-Terms": "accepted"}), 403)
+            self.assertEqual(self.post({**headers, "X-Model": "ace-q4", "X-Music-Key": "test-only"}), 403)
+            self.assertEqual(self.post(headers), 200)
+            for state in ("ready", "broken"):
+                inspect.return_value = {"state": state}
+                self.assertEqual(self.post(headers), 403)
+            start.assert_called_once_with("restore")
 
     def test_transcript_is_returned_without_music_key_or_wav(self):
         headers = {"Content-Type": "multipart/form-data"}

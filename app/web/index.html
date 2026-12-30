@@ -57,6 +57,7 @@
         <h2 id="library-title">模型管理</h2>
         <button id="library-close" class="secondary" type="button">完成</button>
       </div>
+      <p class="hint" id="library-hint"></p>
       <p class="hint">使用 Windows 整合包时，把模型 ZIP 解压到「启动.bat」所在目录，再点「重新扫描」。停用模型会保留文件。</p>
       <div class="library-actions">
         <button id="folder" class="secondary" type="button">打开模型目录</button>
@@ -75,6 +76,7 @@
           <a href="#voice"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg>音色转换</a>
           <a href="#tts"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-14v10m4-7v4"/></svg>音色克隆</a>
           <a href="#asr"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM8 8h8m-8 4h8m-8 4h4"/></svg>语音转文字</a>
+          <a href="#repair"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m4-15v18m4-10v6m4-4v2M19 2v6m-3-3h6"/></svg>AI 人声修复</a>
           <a href="#separate"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h5c5 0 5-7 10-7h2m-4-3 4 3-4 3M4 12h17m-4-3 4 3-4 3M9 12c5 0 5 7 10 7h2m-4-3 4 3-4 3"/></svg>声音分离</a>
           <a href="#music"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M9 17V6l11-3v12M9 17a3 3 0 1 1-3-3h3m11 1a3 3 0 1 1-3-3h3M9 10l11-3"/></svg>音乐创作</a>
           <a href="#about"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5"/></svg>关于与教程</a>
@@ -130,12 +132,13 @@
               <summary>如何下载和安装模型</summary>
               <ol>
                 <li>打开「模型管理」，按工具找到需要的模型。「已启用」可以直接用，「已停用」打开开关即可。</li>
-                <li>如果显示「未安装」并列有 ZIP 文件名，打开上方任一网盘，到「03_模型」按名称下载对应的 ZIP。若模型要求更高的工作台版本，请先升级工作台。</li>
+                <li>本机用户可点「下载并安装」，程序会下载所需文件并校验。下载完成后即可使用。共享网页仅能安装管理员允许的模型。</li>
+                <li>也可以去网盘「03_模型」按文件名下载 ZIP。网盘没有该模型时，请用直接下载。若模型要求更高的工作台版本，请先升级工作台。</li>
                 <li>把模型 ZIP 放到「启动.bat」旁边，右键选择「解压到当前文件夹」，允许合并 models 和 licenses 文件夹。</li>
                 <li>回到「模型管理」，点「重新扫描」。看到「已启用」就可以使用了。</li>
               </ol>
               <p class="hint">扫描不到模型？「打开模型目录」会进入 models，请先返回上一层再解压，避免出现 models/models。</p>
-              <p class="hint"><strong>歌曲六轨</strong>　<span>在「声音分离」选「歌曲六轨」，再点「下载并安装歌曲六轨」。也可以手动下载。</span>　<span id="six-stem"><a href="https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true" target="_blank" rel="noopener noreferrer">从上游下载 GGUF ↗</a> · <a href="https://hf-mirror.com/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true" target="_blank" rel="noopener noreferrer">国内镜像 ↗</a></span>　<span>请先核对使用授权。任选一个来源，原文件放进 models/roformer 文件夹，无需解压。重新扫描后点「校验」。</span></p>
+              <p class="hint"><strong>歌曲六轨</strong>　<span>在「声音分离」选「歌曲六轨」，再点「下载并安装」。也可以手动下载。</span>　<span id="six-stem"><a href="https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true" target="_blank" rel="noopener noreferrer">从上游下载 GGUF ↗</a> · <a href="https://hf-mirror.com/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true" target="_blank" rel="noopener noreferrer">国内镜像 ↗</a></span>　<span>请先核对使用授权。任选一个来源，原文件放进 models/roformer 文件夹，无需解压。重新扫描后点「校验」。</span></p>
               <button class="secondary manage" type="button">模型管理</button>
             </details>
             <details class="guide-list">
@@ -146,6 +149,7 @@
               <a href="#voice"><strong>音色转换</strong><span>上传要保留台词的原声，再上传目标音色的参考录音。</span></a>
               <a href="#tts"><strong>音色克隆</strong><span>上传 5–15 秒单人录音，点「识别逐字稿」并核对，然后输入新台词。</span></a>
               <a href="#asr"><strong>语音转文字</strong><span>MOSS 自动识别语言。点时间试听，校对文字和说话人，导出 TXT 或 SRT。</span></a>
+              <a href="#repair"><strong>AI 人声修复</strong><span>底噪选录音降噪，背景音乐抢声选前景人声提取，电话录音发闷选高频修复。处理后可对比原声。</span></a>
               <a href="#separate"><strong>声音分离</strong><span>视频去配乐选影视三轨，歌曲拆乐器选歌曲六轨。分离后可逐轨试听或下载全部 WAV。</span></a>
               <a href="#music"><strong>音乐创作</strong><span>用英文描述风格，歌词按演唱语言填写。Cover 可上传歌曲自动扒谱，也可导入 ABC。</span></a>
             </details>
@@ -185,15 +189,10 @@
               </div>
               <section id="no-model" hidden>
                 <strong id="model-state"></strong>
-                <div id="six-offer" hidden>
-                  <p class="hint">约 188 MB。请先核对使用授权。点击后从国内镜像或上游下载并校验，只需安装一次。</p>
-                  <button type="button" class="secondary install-six">下载并安装歌曲六轨</button>
-                  <p class="hint six-status" role="status"></p>
-                </div>
+                <div id="download-offer"></div>
                 <div id="zip-offer" hidden>
-                  <p class="hint">在任一网盘的「03_模型」下载这个文件。</p>
+                  <p class="hint">也可在网盘「03_模型」查找以下文件。</p>
                   <code id="model-archive"></code>
-                  <div id="model-drives" class="library-actions"></div>
                   <p class="hint" id="zip-help"></p>
                 </div>
                 <p class="hint" id="model-help"></p>
@@ -262,7 +261,8 @@
               </div>
               <div id="tracks" hidden></div>
               <audio id="result" controls preload="metadata" hidden></audio
-              ><a id="download" class="secondary" hidden>另存 WAV</a>
+              ><button id="compare" type="button" class="secondary" hidden>对比原声</button>
+              <a id="download" class="secondary" hidden>另存 WAV</a>
             </div>
           </section>
         </div>

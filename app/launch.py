@@ -17,7 +17,7 @@ import webbrowser
 APP = Path(__file__).resolve().parent
 ROOT = APP.parent
 WEB = APP / "web"
-VERSION = "1.2"
+VERSION = "1.3"
 PORTABLE = (ROOT / "runtime/python/python.exe").is_file()
 sys.path.insert(0, str(APP))
 import worker
@@ -28,7 +28,7 @@ GPU = ModelWorker()
 QUEUE = threading.Lock()
 SCORES = {}
 ASSETS = {
-    "avatar.jpg": "image/jpeg", "sample.mp3": "audio/mpeg", "style.css": "text/css",
+    "avatar.jpg": "image/jpeg", "sample.mp3": "audio/mpeg", "phone.wav": "audio/wav", "style.css": "text/css",
     "basic_ref_zh.wav": "audio/wav", "basic_ref_en.wav": "audio/wav",
     **{name + ".js": "text/javascript" for name in ("transcript", "abcjs", "score", "english", "main", "updates")},
 }
@@ -158,7 +158,7 @@ class Page(BaseHTTPRequestHandler):
         if not self.valid_host() or self.headers.get("Origin") not in (f"http://{host}", f"https://{host}"):
             return self.send_error(403)
         action = self.headers.get("X-Workbench")
-        if self.server.shared and action in ("folder", "settings", "install-six-stem"):
+        if self.server.shared and action in ("folder", "settings"):
             return self.send_error(403)
         if action == "cancel-score":
             if not self.music_access():
@@ -170,12 +170,19 @@ class Page(BaseHTTPRequestHandler):
                 except FileNotFoundError:
                     pass
             return self.send(json.dumps(bool(job)), "application/json")
-        if action == "install-six-stem":
-            try:
-                library.install_six_stem()
-            except OSError:
-                return self.send("false", "application/json")
-            return self.send("true", "application/json")
+        if action == "install-status":
+            return self.send(json.dumps(library.installation.copy()), "application/json")
+        if action == "install-model":
+            key = self.headers.get("X-Model", "")
+            if key not in worker.CATALOG or key not in self.server.installable:
+                return self.send_error(403)
+            if (key.startswith("ace-") or key == "sheetsage2") and not self.music_access():
+                return self.send_error(403)
+            if key.startswith("ace-") and self.headers.get("X-ACE-Terms") != "accepted":
+                return self.send_error(403)
+            if self.server.shared and library.inspect_model(key)["state"] != "missing":
+                return self.send_error(403)
+            return self.send(json.dumps(library.start_install(key)), "application/json")
         if action == "inventory":
             return self.send(json.dumps(library.inventory()), "application/json")
         if action == "verify":
@@ -292,6 +299,8 @@ def main():
     parser = argparse.ArgumentParser(description="Orange Audio WebUI")
     parser.add_argument("--port", type=int, default=7860)
     parser.add_argument("--listen", action="store_true", help="serve on the network, keep results in the browser only")
+    parser.add_argument("--allow-install", action="append", choices=worker.CATALOG, default=[],
+                        help="permit visitors to install this missing model on a shared host (repeatable)")
     parser.add_argument("--allow-host", action="append", default=[], help="additional Host header, including port")
     parser.add_argument("--music-key-file", type=Path, help="require a private link for music on a shared server")
     parser.add_argument("--no-browser", action="store_true")
@@ -312,6 +321,7 @@ def main():
     bind = "0.0.0.0" if args.listen else "127.0.0.1"
     with ThreadingHTTPServer((bind, args.port), Page) as server:
         server.shared = args.listen
+        server.installable = args.allow_install if args.listen else list(worker.CATALOG)
         server.music_key = key
         server.allowed_hosts = {f"localhost:{server.server_port}", *args.allow_host}
         server.settings_lock = threading.Lock()
@@ -322,6 +332,7 @@ def main():
         server.settings = preferences({} if args.listen else saved)
         GPU.set_idle(server.settings["idle"] * 60)
         server.config = {"gpu": gpu, "models": worker.CATALOG, "shared": args.listen, "privateMusic": bool(key),
+                         "sources": library.sources(), "installable": server.installable,
                          "windowsVersion": VERSION if PORTABLE else None}
         server.page = (WEB / "index.html").read_text(encoding="utf-8").replace("__VERSION__", VERSION)
         url = f"http://127.0.0.1:{server.server_port}/"

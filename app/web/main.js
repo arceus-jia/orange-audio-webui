@@ -1,6 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const groups = {
+  repair: ["AI 人声修复", "根据录音问题选择工具，处理后可在同一位置对比原声。", "开始修复"],
   separate: ["声音分离", "从影视原声中分离对白、配乐和音效，或将歌曲拆成六轨。", "开始分离"],
   asr: ["语音转文字", "转录录音，校对说话人和文字，导出文稿或字幕。", "开始转录"],
   music: ["音乐创作", "从文字开始，或跟随参考歌曲的旋律重新编曲。", "生成音乐"],
@@ -14,7 +15,7 @@ const drafts = {},
   selected = {},
   working = {},
   tasks = {};
-let {models, gpu, settings, inventory, shared, privateMusic, windowsVersion} = JSON.parse($("config").textContent);
+let {models, sources, installable, gpu, settings, inventory, shared, privateMusic, windowsVersion} = JSON.parse($("config").textContent);
 let musicKey = "";
 if (shared) {
   $("idle").closest("label").hidden = $("folder").hidden = true;
@@ -430,7 +431,7 @@ function field(f, previous) {
     const input = element("input");
     input.type = "file";
     input.accept = "audio/*,.m4a,.flac,.ogg,.aif,.aiff";
-    if (group === "separate") input.accept += ",video/mp4,.mp4";
+    if (group === "separate" || group === "repair") input.accept += ",video/mp4,.mp4";
     input.id = id;
     input.name = f.key;
     input.required = true;
@@ -444,13 +445,20 @@ function field(f, previous) {
     if (group === "separate") audio.onplay = () => {
       for (const track of document.querySelectorAll(".track audio")) track.pause();
     };
+    if (group === "repair") {
+      audio.onplay = () => {
+        player.pause();
+        $("compare").textContent = tr("听修复后");
+      };
+      audio.onpause = () => { $("compare").textContent = tr("对比原声"); };
+    }
     box.append(audio);
     input.addEventListener("change", () => {
       const file = input.files[0];
       const old = audioFiles[f.key];
       if (old?.file !== file) {
         if (group === "tts" && old) transcript.clearReference(old);
-        if (old && (group === "asr" || group === "separate")) {
+        if (old && (group === "asr" || group === "separate" || group === "repair")) {
           clearTask(group);
           renderResult();
         }
@@ -537,7 +545,7 @@ $("save-models").onclick = () => {
     const m = models[id], [name, status, install] = modelDetails(id);
     const purpose = m.group === "score" ? "从歌曲提取旋律与和弦，导出 ABC 乐谱。" : m.meta;
     const lines = [name, tr(purpose), status, install];
-    if (id === "roformer") lines.push(...Array.from($("six-stem").querySelectorAll("a"), a => a.href));
+    lines.push(...Object.values(sources[id]));
     return lines.join("\r\n");
   });
   const text = [document.title, ...sections].join("\r\n\r\n");
@@ -556,16 +564,7 @@ function inventoryRow(id) {
   detail.append(element("strong", "", name),
     element("small", info.state === "broken" || low ? "warning" : "", status),
     element("small", "", install));
-  if (id === "roformer" && info.state !== "ready") {
-    const link = $("six-stem").cloneNode(true);
-    link.removeAttribute("id");
-    detail.append(link);
-    if (!shared) {
-      const start = element("button", "secondary install-six", "下载并安装歌曲六轨");
-      detail.append(element("small", "", "约 188 MB。请先核对使用授权。点击后从国内镜像或上游下载并校验，只需安装一次。"),
-                    start, element("small", "six-status"));
-    }
-  }
+  detail.append(downloadOptions(id));
   row.append(detail);
   if (info.state === "ready") {
     const verify = element("button", "secondary", "校验");
@@ -587,38 +586,114 @@ function inventoryRow(id) {
   }
   return row;
 }
-let sixPending = false;
-function showSixStatus(text) {
-  document.querySelectorAll(".install-six").forEach(b => b.disabled = sixPending);
-  document.querySelectorAll(".six-status").forEach(el => el.textContent = tr(text));
+function sourceLink(url, text) {
+  const link = element("a", "", text);
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  return link;
 }
-document.addEventListener("click", async event => {
-  if (!event.target.matches(".install-six") || shared || sixPending) return;
-  sixPending = true;
-  showSixStatus("正在下载并校验，可继续使用其他工具。");
+function canInstall(id) {
+  return installable.includes(id) && inventory[id].state !== "ready" &&
+    (!shared || inventory[id].state === "missing");
+}
+function downloadOptions(id) {
+  const box = element("div", "model-sources");
+  const files = Object.entries(sources[id]);
+  const main = id.startsWith("seed-") ? "Seed-VC" : id;
+  const url = (files.find(([name]) => name.startsWith(main + "/")) || files[0])[1];
+  const zenodo = url.startsWith("https://zenodo.org/");
+  const links = element("div", "source-links");
+  links.append(zenodo ? sourceLink(url.split("/files/")[0], "Zenodo ↗")
+    : sourceLink(url.slice(0, url.lastIndexOf("/")).replace("/resolve/", "/tree/"), "Hugging Face ↗"));
+  if (inventory[id].archive) {
+    for (const drive of document.querySelectorAll(".guide-links .drive")) {
+      if ((id.startsWith("seed-") || id === "bandit") && drive.hostname === "pan.quark.cn") continue;
+      const link = drive.cloneNode(true);
+      link.className = "";
+      links.append(link);
+    }
+  }
+  const manual = element("details", "manual-files");
+  manual.append(element("summary", "", "文件直链"));
+  manual.append(element("small", "", id === "f5-ja"
+    ? "日语原始权重需要转换，请使用「下载并安装」或网盘 ZIP。"
+    : "手动安装时，请按下列路径保存所有文件，再重新扫描并校验。"));
+  for (const [name, path] of files) {
+    const row = element("div", "source-links");
+    const label = path.endsWith(".pt") ? path.split("/").pop() : "models/" + name;
+    row.append(sourceLink(path + "?download=true", label));
+    if (!zenodo) row.append(sourceLink(path.replace("huggingface.co/", "hf-mirror.com/") + "?download=true", "国内镜像 ↗"));
+    manual.append(row);
+  }
+  links.append(manual);
+  if (id === "roformer") box.append(element("small", "", "歌曲六轨请先核对上游使用授权。"));
+  if (canInstall(id)) {
+    if (id.startsWith("ace-")) box.append(sourceLink("/ace-license.txt", "查看 ACE 许可与使用政策 ↗"));
+    const start = element("button", "secondary install-model", shared ? "下载并安装到服务器" : "下载并安装");
+    start.type = "button";
+    start.dataset.id = id;
+    start.onclick = () => installModel(id);
+    const note = element("small", "install-note");
+    note.setAttribute("role", "status");
+    box.append(start, note);
+  }
+  box.append(links);
+  return box;
+}
+let downloading = "";
+function displayDownload(id, text) {
+  document.querySelectorAll(".install-model").forEach(button => {
+    button.disabled = !!downloading;
+    if (button.dataset.id === id) button.nextElementSibling.textContent = text;
+  });
+}
+async function installModel(id, resume = false) {
+  if (downloading) return;
+  if (!resume && id.startsWith("ace-") && !settings.aceTerms) {
+    if (!confirm(tr("请先阅读 ACE 许可与使用政策。确认同意并下载吗？"))) return;
+    settings.aceTerms = true;
+    if (!await saveSettings()) {
+      settings.aceTerms = false;
+      return;
+    }
+  }
+  downloading = id;
+  const pending = tr("正在下载并校验，可继续使用其他工具。");
+  displayDownload(id, pending);
   let message = "";
   try {
-    if (!await control("install-six-stem")) throw Error();
-    inventory = await control("inventory");
-    if (inventory.roformer.state !== "ready") throw Error();
-    refreshModels(false);
-    if (group === "separate") {
-      if ($("model").value === "roformer") {
-        selectGroup(group);
-        if (settings.remember) saveSettings();
-      } else modelOptions($("model").value);
+    if (!resume && !await control("install-model", id)) {
+      message = tr("已有模型正在下载，请稍后重试。");
+      return;
     }
+    while (true) {
+      const state = await control("install-status");
+      if (state.model === id && state.state === "error") throw Error();
+      if (state.model !== id || state.state !== "running") break;
+      const percent = state.total ? Math.floor(100 * state.done / state.total) + "% · " : "";
+      displayDownload(id, percent + pending);
+      await new Promise(resolve => setTimeout(resolve, 750));
+    }
+    inventory = await control("inventory");
+    if (inventory[id].state !== "ready") throw Error();
+    refreshModels(false);
+    if ($("model").value === id) {
+      selectGroup(group);
+      if (settings.remember) saveSettings();
+    } else if (group === models[id].group) modelOptions($("model").value);
+    else if ((id === "sheetsage2" && group === "music") || (id === "moss" && group === "tts")) selectGroup(group);
   } catch {
-    message = "安装未完成。可重试，或在模型管理中手动下载。";
+    message = tr("安装未完成。可重试，或在模型管理中手动下载。");
   } finally {
-    sixPending = false;
-    showSixStatus(message);
+    downloading = "";
+    displayDownload(id, message);
   }
-});
+}
 function refreshModels(updateForm = true) {
   $("inventory").replaceChildren(...Object.keys(models).map(inventoryRow));
   if (updateForm) selectGroup(group);
-  if (sixPending) showSixStatus("正在下载并校验，可继续使用其他工具。");
+  if (downloading) displayDownload(downloading, tr("正在下载并校验，可继续使用其他工具。"));
 }
 async function scan(id) {
   const message = $("library").open ? $("scan-info") : $("rescan-note");
@@ -637,6 +712,9 @@ async function scan(id) {
 }
 document.querySelectorAll(".manage").forEach(btn => btn.onclick = () => {
   if (dialog.open) dialog.close();
+  $("library-hint").textContent = tr(shared
+    ? "这里显示服务器上的模型。下载并安装到服务器后，所有访客都能使用。网盘和文件直链可用于自己的电脑。"
+    : "未安装的模型可直接下载并自动校验，也可以在网盘「03_模型」查找 ZIP。未上架的模型请直接下载。");
   $("library").showModal();
   scan();
 });
@@ -672,20 +750,19 @@ function showInstall(id) {
   const info = inventory[id];
   const disabled = info.state === "ready";
   const local = !disabled && !shared;
-  $("model-state").textContent = tr(models[id].name) + " · " + tr("建议显存") + " " + info.vram + " GB";
-  $("six-offer").hidden = !local || id !== "roformer";
+  $("model-state").textContent = tr(models[id].name) + " · " + info.size + " GB · " + tr("建议显存") + " " + info.vram + " GB";
+  $("download-offer").replaceChildren(...(disabled ? [] : [downloadOptions(id)]));
+  if (downloading) displayDownload(downloading, tr("正在下载并校验，可继续使用其他工具。"));
   $("zip-offer").hidden = !local || !info.archive;
   if (!$("zip-offer").hidden) {
     $("model-archive").textContent = info.archive;
-    const drives = document.querySelectorAll(".guide-links .drive");
-    $("model-drives").replaceChildren(...Array.from(drives, a => a.cloneNode(true)));
     $("zip-help").textContent = tr(windowsVersion
       ? "把 ZIP 放在「启动.bat」旁，解压到当前文件夹，然后重新扫描。"
       : "把 ZIP 解压到含有 install.py 的项目目录，然后重新扫描。");
   }
   $("model-help").textContent = tr(disabled ? "在「模型管理」里打开这个模型的开关即可。"
-    : shared ? "请联系工作台管理员安装此模型，或选择其他可用模型。" : "");
-  $("model-rescan").hidden = disabled || shared;
+    : shared && !canInstall(id) ? "请联系工作台管理员安装此模型，或选择其他可用模型。" : "");
+  $("model-rescan").hidden = disabled;
   $("install-guide").hidden = !local;
   $("rescan-note").textContent = "";
 }
@@ -700,7 +777,7 @@ function changeModel(next) {
   $("consent").hidden = !consent;
   $("no-model").hidden = available;
   $("example").hidden = $("generate").hidden = $("load-status").hidden = !model;
-  $("advanced").hidden = !model || group === "asr" || group === "separate";
+  $("advanced").hidden = !model || group === "asr" || group === "separate" || group === "repair";
   $("meta").textContent = tr(models[next].meta);
   $("intro").textContent = tr(models[next].intro);
   $("inputs").replaceChildren();
@@ -713,7 +790,7 @@ function changeModel(next) {
     if (!available) showInstall(next);
     return;
   }
-  if (group === "separate" && tasks.separate && tasks.separate.model !== model) clearTask(group);
+  if ((group === "separate" || group === "repair") && tasks[group] && tasks[group].model !== model) clearTask(group);
   selected[group] = model;
   const draft = drafts[draftKey()];
   for (const f of models[model].fields)
@@ -729,7 +806,7 @@ function selectGroup(next) {
   const speech = next === "asr", split = next === "separate";
   $("workspace").classList.toggle("asr", speech || split);
   $("audio-scope").hidden = speech || split;
-  $("form-heading").textContent = tr(speech ? "转录设置" : split ? "分离设置" : "生成设置");
+  $("form-heading").textContent = tr(speech ? "转录设置" : split ? "分离设置" : next === "repair" ? "修复设置" : "生成设置");
   $("result-heading").textContent = tr(speech ? "转录结果" : split ? "分轨试听" : "试听结果");
   $("example").disabled = speech && !!working.asr;
   $("title").textContent = tr(groups[next][0]);
@@ -751,7 +828,7 @@ function paintModel() {
   const ready = resident.model === model && resident.state === "ready";
   let label = score.needsSong() ? tr("上传歌曲后开始扒谱，首次加载可能较慢。") : tr("提交任务后加载，首次加载可能较慢。");
   if (active) {
-    label = tr(task.state === "loading" ? "正在加载模型" : "正在推理") + " · " + models[task.model].name;
+    label = tr(task.state === "loading" ? "正在加载模型" : "正在推理") + " · " + tr(models[task.model].name);
   } else if (ready && !score.needsSong()) label = tr("模型已就绪，可直接复用。");
   loadStatus.dataset.state = active ? task.state : ready && !score.needsSong() ? "ready" : "empty";
   loadStatus.textContent = label;
@@ -759,6 +836,10 @@ function paintModel() {
 async function control(action, target) {
   const headers = {"X-Workbench": action};
   if (target) headers["X-Model"] = target;
+  if (action === "install-model") {
+    if (musicKey) headers["X-Music-Key"] = musicKey;
+    if (settings.aceTerms) headers["X-ACE-Terms"] = "accepted";
+  }
   const res = await fetch("/", {method: "POST", headers, body: ""});
   if (!res.ok) throw Error();
   return res.json();
@@ -924,7 +1005,15 @@ function renderResult() {
     error: message(t?.error) || tr("请重试。"),
     idle: tr(shared ? "生成后可以试听，请在关闭页面前下载 WAV。" : "生成后可在这里试听，WAV 会自动保存在 output 文件夹。"),
   }[state];
-  document.querySelector(".monitor").hidden = !model && (state === "idle" || group === "separate" || group === "asr");
+  document.querySelector(".monitor").hidden = !model && (state === "idle" || group === "separate" || group === "asr" || group === "repair");
+  if (group === "repair" && model) {
+    $("model").disabled = $("example").disabled = $("in-source").disabled = !!working.repair;
+    if (state === "idle") {
+      $("status").textContent = tr("待修复");
+      $("result-title").textContent = tr("等待修复");
+      $("result-note").textContent = tr("上传录音或载入示例，点「开始修复」后可对比原声。");
+    } else if (state === "running") $("result-note").textContent = tr("正在修复人声，长录音需要更多时间。");
+  }
   if (group === "separate" && model) renderTracks(t, state);
   if (group === "asr" && model) transcript.render(t, state);
   else $("transcript").hidden = true;
@@ -946,6 +1035,8 @@ function renderResult() {
       waveform(url);
     }
   }
+  $("compare").hidden = group !== "repair" || !url;
+  $("compare").textContent = tr(document.querySelector("#inputs .preview")?.paused === false ? "听修复后" : "对比原声");
   player.hidden = !url;
   $("download").hidden = !url;
   if (url) {
@@ -1027,10 +1118,10 @@ $("example").onclick = async () => {
     for (const f of models[m].fields.filter((f) => f.type === "audio")) {
       const englishClip = group === "asr" && settings.language === "en";
       const lang = englishClip || (f.key === "reference" && group === "voice") ? "en" : "zh";
-      const mixed = group === "separate";
-      const r = await fetch(mixed ? "/sample.mp3" : "/basic_ref_" + lang + ".wav");
+      const mixed = group === "separate" || (group === "repair" && m !== "restore");
+      const r = await fetch(m === "restore" ? "/phone.wav" : mixed ? "/sample.mp3" : "/basic_ref_" + lang + ".wav");
       if (!r.ok) throw Error(tr("示例素材暂不可用。"));
-      const file = new File([await r.blob()], mixed ? "Orange.mp3" : tr("示例对白-") + lang + ".wav",
+      const file = new File([await r.blob()], m === "restore" ? "Phone.wav" : mixed ? "Orange.mp3" : tr("示例对白-") + lang + ".wav",
                             { type: mixed ? "audio/mpeg" : "audio/wav" });
       if (model !== m) return;
       assignFile($("in-" + f.key), file);
@@ -1078,7 +1169,19 @@ function openLinkedGroup() {
 window.addEventListener("hashchange", () => {
   openLinkedGroup();
 });
-player.onplay = () => { clip?.stop(); score.stop(); };
+$("compare").onclick = () => {
+  const original = document.querySelector("#inputs .preview");
+  const toOriginal = original.paused;
+  const [from, to] = toOriginal ? [player, original] : [original, player];
+  from.pause();
+  to.currentTime = from.ended ? 0 : from.currentTime;
+  to.play().catch(() => { $("error").textContent = tr("浏览器无法试听该格式，请换用 WAV。"); });
+};
+player.onplay = () => {
+  clip?.stop();
+  score.stop();
+  if (group === "repair") document.querySelector("#inputs .preview")?.pause();
+};
 player.ontimeupdate = () => {
   $("left-time").textContent = timeLabel(player.currentTime || 0);
   paint();
@@ -1098,3 +1201,6 @@ restoreModels();
 translatePage();
 openLinkedGroup();
 checkModel();
+if (installable.length) control("install-status").then(state => {
+  if (state.state === "running") installModel(state.model, true);
+}).catch(() => {});

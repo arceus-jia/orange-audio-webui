@@ -189,16 +189,36 @@
       "version": "1.2"
     },
     "roformer": {
-      "sources": [
-        "https://hf-mirror.com/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true",
-        "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF/bs-roformer-sw-q8_0.gguf?download=true"
-      ],
       "archive": null,
       "vram": 6,
       "files": [
         "roformer/bs-roformer-sw-q8_0.gguf"
       ],
       "version": "1.2"
+    },
+    "denoise": {
+      "archive": "MossFormer2-SE-48K.zip",
+      "vram": 4,
+      "files": [
+        "denoise/mossformer2-se-48k-f32.gguf"
+      ],
+      "version": "1.3"
+    },
+    "isolate": {
+      "archive": "Voice-Isolator-v1.zip",
+      "vram": 4,
+      "files": [
+        "isolate/voice-isolator-offline-f32.gguf"
+      ],
+      "version": "1.3"
+    },
+    "restore": {
+      "archive": "MossFormer2-SR-48K.zip",
+      "vram": 4,
+      "files": [
+        "restore/mossformer2-sr-48k-f16.gguf"
+      ],
+      "version": "1.3"
     }
   },
   "files": {
@@ -529,6 +549,18 @@
     "roformer/bs-roformer-sw-q8_0.gguf": [
       188281088,
       "eaaa4319db0d486f228beb277849055f02fac20c51338b411d9f2aca97618c1c"
+    ],
+    "denoise/mossformer2-se-48k-f32.gguf": [
+      221204900,
+      "5bf9c8bfc1b08a0c7a655a3cbd408967f0c807ad8cab3a3365cad5b8f743246c"
+    ],
+    "isolate/voice-isolator-offline-f32.gguf": [
+      256289664,
+      "2ad7c614f2a1b8258f314167a62e124683c2a28511b0c5b17cda4625fde9ca54"
+    ],
+    "restore/mossformer2-sr-48k-f16.gguf": [
+      219883232,
+      "03cc96163a039b64ee048c9852731395661fd647d88ff752dc4035ff3b7ff680"
     ]
   }
 }
