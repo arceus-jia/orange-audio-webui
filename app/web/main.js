@@ -15,22 +15,23 @@ const drafts = {},
   selected = {},
   working = {},
   tasks = {};
-let {models, sources, installable, manageModels, gpu, settings, inventory, shared, privateMusic, windowsVersion} = JSON.parse($("config").textContent);
+let {account, pageId, updateSource, models, sources, installable, manageModels, gpu, settings, inventory, shared, privateMusic, windowsVersion} = JSON.parse($("config").textContent);
+const musicStorage = "orange-music-" + pageId;
 let musicKey = "";
-if (shared) {
-  $("idle").closest("label").hidden = $("folder").hidden = true;
-  try {
-    const saved = JSON.parse(localStorage.getItem("orange-settings"));
-    if (saved && Array.isArray(saved.disabled)) Object.assign(settings, saved);
-  } catch {}
+$("idle").closest("label").hidden = $("release").hidden = !account.admin;
+$("folder").hidden = shared;
+async function workbenchRequest(headers, body = "") {
+  const res = await fetch("/", {method: "POST", headers: {...headers, "X-Page": pageId}, body});
+  if (res.status === 401) location.reload();
+  return res;
 }
 if (privateMusic) {
   const match = location.hash.match(/^#music\/([a-zA-Z0-9_-]{24,})$/);
   if (match) history.replaceState(null, "", "#music");
   musicKey = match?.[1] || "";
   try {
-    if (musicKey) sessionStorage.setItem("orange-music", musicKey);
-    else musicKey = sessionStorage.getItem("orange-music") || "";
+    if (musicKey) sessionStorage.setItem(musicStorage, musicKey);
+    else musicKey = sessionStorage.getItem(musicStorage) || "";
   } catch {}
   if (!musicKey) {
     document.querySelector('nav a[href="#music"]').hidden = true;
@@ -59,11 +60,7 @@ function restoreModels() {
 async function saveSettings() {
   const data = JSON.stringify({...settings, selected: settings.remember ? selected : {}});
   try {
-    if (shared) {
-      localStorage.setItem("orange-settings", data);
-      return true;
-    }
-    const res = await fetch("/", {method: "POST", headers: {"X-Workbench": "settings"}, body: data});
+    const res = await workbenchRequest({"X-Workbench": "settings"}, data);
     if (!res.ok) throw Error();
     return true;
   } catch {
@@ -79,6 +76,7 @@ $("settings").onclick = () => {
   $("remember-model").checked = settings.remember;
   $("idle").value = settings.idle;
   $("auto-updates").checked = settings.autoUpdates;
+  profile.settings();
   dialog.showModal();
 };
 $("cancel-settings").onclick = () => dialog.close();
@@ -400,7 +398,8 @@ function mountClip() {
 function draftKey() {
   if (model.startsWith("ace-")) return "music";
   if (model === "f5-ja") return "f5";
-  return models[model].group === "speak" ? "speak" : model;
+  const tool = models[model].group;
+  return tool === "speak" || tool === "tts" ? tool : model;
 }
 function remember() {
   if (!model) return;
@@ -453,11 +452,12 @@ function field(f, previous) {
       audio.onpause = () => { $("compare").textContent = tr("对比原声"); };
     }
     box.append(audio);
+    if (f.key === "reference") profile.reference(box, input);
     input.addEventListener("change", () => {
       const file = input.files[0];
       const old = audioFiles[f.key];
       if (old?.file !== file) {
-        if (group === "tts" && old) transcript.clearReference(old);
+        if (group === "tts" && old) transcript.clearReference();
         if (old && (group === "asr" || group === "separate" || group === "repair")) {
           clearTask(group);
           renderResult();
@@ -558,7 +558,7 @@ $("save-models").onclick = () => {
 async function removeModel(id, button) {
   const name = tr(models[id].name);
   const prompt = shared
-    ? "确认从服务器删除这个模型？所有访客都要等重新安装后才能使用。"
+    ? "确认从服务器删除这个模型？所有用户都要等重新安装后才能使用。"
     : "确认从本机删除这个模型？下次使用需要重新安装。";
   if (!confirm(name + "\n\n" + tr(prompt) + "\n" + tr("会保留其他模型需要的文件和你的作品。"))) return;
   button.disabled = true;
@@ -602,7 +602,8 @@ function inventoryRow(id) {
     const holder = element("label", "setting");
     holder.append(toggle);
     const controls = element("div", "model-controls");
-    controls.append(verify, holder);
+    if (manageModels) controls.append(verify);
+    controls.append(holder);
     row.append(controls);
   }
   if (manageModels && info.state !== "missing") {
@@ -782,11 +783,11 @@ function renderInventory() {
   $("library-count").textContent = tr(shared ? "服务器已安装" : "本机已安装") +
     " " + (ids.length - missing.length) + " / " + ids.length;
   $("library-hint").textContent = tr(shared && manageModels
-    ? "开关只影响当前浏览器。删除会影响所有访客，删除后可在原处重新安装。"
+    ? "开关只影响当前账号。删除会影响所有用户，删除后可在原处重新安装。"
     : !missing.length
     ? "模型已全部安装。可直接在工具页选用，关闭开关会保留文件。"
     : !missing.some(canInstall) ? "缺少的模型请联系管理员安装。手动下载的文件可用于自己的电脑。"
-    : shared ? "安装到服务器后，所有访客都能使用。无需逐个下载文件。"
+    : shared ? "安装到服务器后，所有用户都能使用。无需逐个下载文件。"
     : "点「安装到本机」即可自动下载全部文件，安装期间请保留启动窗口。");
   $("inventory").replaceChildren(...(filter.checked ? missing : ids).map(inventoryRow));
   if (downloading) displayDownload(downloading, tr("正在下载并校验，可继续使用其他工具。"));
@@ -933,7 +934,7 @@ async function control(action, target) {
     if (musicKey) headers["X-Music-Key"] = musicKey;
     if (settings.aceTerms) headers["X-ACE-Terms"] = "accepted";
   }
-  const res = await fetch("/", {method: "POST", headers, body: ""});
+  const res = await workbenchRequest(headers);
   if (!res.ok) throw Error(String(res.status));
   return res.json();
 }
@@ -1030,7 +1031,7 @@ function renderTracks(task, state) {
   if (panel.hidden) return;
   $("result-note").textContent = "WAV · " + task.sample_rate / 1000 + " kHz · " + task.duration + " " + tr("秒") +
     " · " + tr("耗时") + " " + task.elapsed + " " + tr("秒") + " · " +
-    (shared ? tr("关闭页面前请下载") : tr("已保存至") + " output/" + task.filename);
+    (shared ? tr("已保存到「我的作品」") : tr("已保存至") + " output/" + task.filename);
   const all = element("a", "secondary", "下载全部音轨 ZIP");
   all.href = task.zip;
   all.download = task.filename;
@@ -1096,7 +1097,7 @@ function renderResult() {
       ? `WAV · ${rate} · ${t.duration} ${tr("秒")}${t.elapsed != null ? " · " + tr("耗时") + " " + t.elapsed + " " + tr("秒") : ""}`
       : "",
     error: message(t?.error) || tr("请重试。"),
-    idle: tr(shared ? "生成后可以试听，请在关闭页面前下载 WAV。" : "生成后可在这里试听，WAV 会自动保存在 output 文件夹。"),
+    idle: tr(shared ? "生成后可以试听，也可以在「我的作品」中找到。" : "生成后可在这里试听，WAV 会自动保存在 output 文件夹。"),
   }[state];
   document.querySelector(".monitor").hidden = !model && (state === "idle" || group === "separate" || group === "asr" || group === "repair");
   if (group === "repair" && model) {
@@ -1113,7 +1114,7 @@ function renderResult() {
   if (t?.reused) $("result-note").append(" · " + tr("已复用模型"));
   if (t?.seed != null) $("result-note").append(" · Seed " + t.seed);
   if (state === "done" && t.url) $("result-note").append(" · " +
-    (shared ? tr("关闭页面前请下载 WAV") : tr("已保存至") + " output/" + t.filename));
+    (shared ? tr("已保存到「我的作品」") : tr("已保存至") + " output/" + t.filename));
   const url = t?.url || "";
   if (player.dataset.url !== url) {
     player.pause();
@@ -1148,7 +1149,7 @@ async function submit(task, body, headers = {}) {
   try {
     if (musicKey) headers["X-Music-Key"] = musicKey;
     if (shared && settings.aceTerms) headers["X-ACE-Terms"] = "accepted";
-    return await fetch("/", {method: "POST", body, headers});
+    return await workbenchRequest(headers, body);
   } finally {
     clearInterval(timer);
     activeTask = null;
@@ -1290,6 +1291,7 @@ if (gpu.memory && gpu.memory <= 8) {
   selected.tts = "qwen-0.6B";
 }
 if (gpu.memory >= 12) selected.music = "ace-q8";
+const profile = createProfile();
 restoreModels();
 translatePage();
 openLinkedGroup();

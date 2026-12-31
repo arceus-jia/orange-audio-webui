@@ -1,6 +1,7 @@
 from http.client import HTTPConnection
 from http.server import HTTPServer
 from pathlib import Path
+import json
 import sys
 import tempfile
 import threading
@@ -15,8 +16,17 @@ class SharedTest(unittest.TestCase):
     def setUp(self):
         self.server = HTTPServer(("127.0.0.1", 0), launch.Page)
         self.server.shared = True
-        self.server.manage_models = False
-        self.server.installable = []
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.store = self.server.accounts = launch.Accounts(self.root, {})
+        self.server.forced = True
+        self.server.update_source = ""
+        self.server.page = "__CONFIG__"
+        self.server.config = {}
+        self.server.cookie = "orange_test"
+        self.store.start_setup(True)
+        self.token = self.store.login({"password": "test-only-admin", "code": self.store.code}, "local")
         self.server.music_key = b"test-only"
         self.server.settings = launch.preferences({})
         self.server.allowed_hosts = {"example.test"}
@@ -28,54 +38,64 @@ class SharedTest(unittest.TestCase):
         quiet.start()
         self.addCleanup(quiet.stop)
 
-    def post(self, headers):
+    def request(self, headers, body=b"x", method="POST"):
         conn = HTTPConnection(*self.server.server_address, timeout=3)
         self.addCleanup(conn.close)
-        headers = {"Host": "example.test", "Origin": "https://example.test", **headers}
-        conn.request("POST", "/", b"x", headers)
+        headers = {"Host": "example.test", "Origin": "https://example.test",
+                   "Cookie": "orange_test=" + self.token, "X-Page": launch.fingerprint(self.token), **headers}
+        conn.request(method, "/", body, headers)
         r = conn.getresponse()
-        r.read()
-        return r.status
+        return r.status, r.read()
+
+    def post(self, headers):
+        return self.request(headers)[0]
+
+    def action(self, action, **data):
+        return self.request({"X-Workbench": action}, json.dumps(data))
+
+    def ordinary(self, name="user"):
+        self.assertEqual(self.action("create-user", name=name, password="example-tests")[0], 200)
+        return self.store.login(dict(name=name, password="example-tests"), "local")
 
     def test_origin_and_shared_controls(self):
         status = {"X-Workbench": "status"}
         self.assertEqual(self.post(status), 200)
         self.assertEqual(self.post({**status, "Origin": "https://untrusted.test"}), 403)
         self.assertEqual(self.post({**status, "Host": "untrusted.test"}), 403)
-        for action in ("folder", "settings", "cancel-score"):
+        for action in ("folder", "sharing", "cancel-score"):
             self.assertEqual(self.post({"X-Workbench": action}), 403)
 
-    def test_install_only_allowed_missing_models(self):
+    def test_install_requires_admin_and_music_consent(self):
         headers = {"X-Workbench": "install-model", "X-Model": "restore"}
         with patch.object(launch.library, "start_install", return_value=True) as start, \
                 patch.object(launch.library, "inspect_model", return_value={"state": "missing"}) as inspect:
+            admin = self.token
+            self.token = self.ordinary()
             self.assertEqual(self.post(headers), 403)
-            self.server.installable = ["restore", "ace-q4"]
             self.assertEqual(self.post({**headers, "X-Model": "isolate"}), 403)
+            self.token = admin
             self.assertEqual(self.post({**headers, "X-Model": "unknown"}), 403)
             self.assertEqual(self.post({**headers, "Origin": "https://untrusted.test"}), 403)
             self.assertEqual(self.post({**headers, "X-Model": "ace-q4", "X-ACE-Terms": "accepted"}), 403)
             self.assertEqual(self.post({**headers, "X-Model": "ace-q4", "X-Music-Key": "test-only"}), 403)
             self.assertEqual(self.post(headers), 200)
-            for state in ("ready", "broken"):
-                inspect.return_value = {"state": state}
-                self.assertEqual(self.post(headers), 403)
             start.assert_called_once_with("restore")
-            self.server.manage_models = True
+            inspect.return_value = {"state": "broken"}
             self.assertEqual(self.post(headers), 200)
             inspect.return_value = {"state": "ready"}
             self.assertEqual(self.post(headers), 403)
 
     def test_delete_needs_management_access_and_an_idle_worker(self):
         headers = {"X-Workbench": "remove-model", "X-Model": "restore"}
-        self.server.installable = list(launch.worker.CATALOG)
         with tempfile.TemporaryDirectory() as tmp, patch.object(launch.library, "ROOT", Path(tmp)), \
                 patch.object(launch.GPU, "key", "restore"), patch.object(launch.GPU, "release") as release:
             target = Path(tmp) / "models" / launch.library.MODELS["restore"]["files"][0]
             target.parent.mkdir(parents=True)
             target.write_bytes(b"model")
+            admin = self.token
+            self.token = self.ordinary()
             self.assertEqual(self.post(headers), 403)
-            self.server.manage_models = True
+            self.token = admin
             self.assertEqual(self.post({**headers, "Origin": "https://untrusted.test"}), 403)
             self.assertEqual(self.post({**headers, "X-Model": "../cache"}), 403)
             self.assertEqual(self.post({**headers, "X-Model": "ace-q4"}), 403)
@@ -102,7 +122,7 @@ class SharedTest(unittest.TestCase):
             self.assertEqual(self.post({"X-Workbench": "status"}), 200)
             self.assertFalse(list((Path(tmp) / "cache").iterdir()))
 
-    def test_private_music_and_temporary_results(self):
+    def test_private_music_and_personal_results(self):
         def generate(job, fields):
             (job / "render.wav").write_bytes(b"example")
             return dict(seed=1, reused=False, duration=2, sample_rate=48000, elapsed=1)
@@ -117,8 +137,98 @@ class SharedTest(unittest.TestCase):
             headers["X-Music-Key"] = "test-only"
             self.assertEqual(self.post(headers), 422)
             infer.assert_not_called()
-            headers["X-ACE-Terms"] = "accepted"
+            self.assertEqual(self.action("settings", aceTerms=True)[0], 200)
             self.assertEqual(self.post(headers), 200)
             # The next request starts only after the previous handler has cleaned up.
             self.assertEqual(self.post({"X-Workbench": "status"}), 200)
             self.assertFalse(list(Path(tmp).rglob("*.wav")))
+            item, = self.store.items(1, "outputs")
+            self.assertEqual(self.action("read-item", id=item["id"]), (200, b"example"))
+
+    def test_login_required_and_no_self_registration(self):
+        self.token = ""
+        status, login = self.request({}, method="GET")
+        self.assertIn(b'id="login"', login)
+        self.assertNotIn(b"inventory", login)
+        for action in ("status", "users", "create-user", "settings", "read-item", "inventory", "voices"):
+            self.assertEqual(self.action(action)[0], 401)
+        self.assertEqual(self.post({"Content-Type": "multipart/form-data"}), 401)
+        self.assertEqual(self.action("login", name="admin", password="wrong")[0], 400)
+        self.assertEqual(self.action("login", name="admin", password="test-only-admin")[0], 200)
+
+    def test_settings_and_authority_are_per_account(self):
+        admin = self.token
+        self.token = self.ordinary()
+        with patch.object(launch.GPU, "set_idle") as idle:
+            self.assertEqual(self.action("settings", language="en", idle=60, disabled=["restore"])[0], 200)
+            idle.assert_not_called()
+        self.assertEqual(self.post({"X-Page": launch.fingerprint(admin), "X-Workbench": "status"}), 401)
+        for action in ("create-user", "users", "reset-password", "enable-user", "delete-user", "release",
+                       "install-status", "install-model", "verify", "remove-model", "sharing", "publish-voice"):
+            self.assertEqual(self.action(action, id=1)[0], 403, action)
+        ordinary = json.loads(self.request({}, method="GET")[1])
+        self.assertFalse(ordinary["manageModels"])
+        self.assertEqual(ordinary["settings"]["language"], "en")
+        self.assertEqual(ordinary["settings"]["disabled"], ["restore"])
+        self.assertNotIn("password", ordinary["account"])
+        self.token = admin
+        config = json.loads(self.request({}, method="GET")[1])
+        self.assertTrue(config["manageModels"])
+        self.assertEqual(config["settings"]["disabled"], [])
+        self.assertEqual(config["settings"]["language"], "zh")
+
+    def test_disable_reset_delete_and_logout_revoke_sessions(self):
+        user = self.ordinary()
+        uid = self.store.session(user)["id"]
+        for action in ("enable-user", "delete-user", "reset-password"):
+            self.assertEqual(self.action(action, id=1)[0], 403)
+        self.assertEqual(self.action("create-user", name="ADMIN", password="new secret")[0], 400)
+        self.assertEqual(self.action("enable-user", id=uid, enabled=False)[0], 200)
+        self.assertIsNone(self.store.session(user))
+        self.assertEqual(self.action("login", name="user", password="example-tests")[0], 400)
+        self.assertEqual(self.action("enable-user", id=uid, enabled=True)[0], 200)
+        user = self.store.login(dict(name="user", password="example-tests"), "local")
+        self.assertEqual(self.action("reset-password", id=uid, password="different secret")[0], 200)
+        self.assertIsNone(self.store.session(user))
+        user = self.store.login(dict(name="user", password="different secret"), "local")
+        self.assertEqual(self.action("delete-user", id=uid)[0], 200)
+        self.assertIsNone(self.store.session(user))
+        self.assertEqual(self.action("logout")[0], 200)
+        self.assertEqual(self.action("status")[0], 401)
+
+    def test_change_password_requires_current_password(self):
+        self.token = self.ordinary()
+        for current in ("", None, "wrong"):
+            self.assertEqual(self.action("change-password", current=current, password="another secret")[0] // 100, 4)
+        self.assertEqual(self.action("change-password", current="example-tests", password="another secret")[0], 200)
+        self.assertEqual(self.action("status")[0], 401)
+        self.assertEqual(self.action("login", name="user", password="another secret")[0], 200)
+
+    def test_public_voices_and_private_outputs(self):
+        admin, alice, bob = self.token, self.ordinary("alice"), self.ordinary("bob")
+        path = self.root / "file.wav"
+        path.write_bytes(b"voice")
+        self.store.save(1, path, "demo", transcript="words")
+        voice, = self.store.items(1, "voices")
+        self.token = alice
+        self.assertEqual(self.action("read-item", id=voice["id"])[0], 403)
+        self.token = admin
+        self.assertEqual(self.action("publish-voice", id=voice["id"], public=True)[0], 200)
+        self.token = alice
+        self.assertEqual(self.action("read-item", id=voice["id"]), (200, b"voice"))
+        self.assertEqual(self.action("delete-item", id=voice["id"])[0], 403)
+        uid = self.store.session(alice)["id"]
+        path.write_bytes(b"result")
+        result = self.store.save(uid, path, "restore")
+        item, = json.loads(self.action("outputs")[1])
+        self.token = bob
+        self.assertEqual(json.loads(self.action("outputs")[1]), [])
+        for action in ("read-item", "delete-item"):
+            self.assertEqual(self.action(action, id=item["id"])[0], 403)
+        self.token = admin
+        self.assertEqual(self.action("read-item", id=item["id"])[0], 403)
+        self.assertEqual(self.action("publish-voice", id=voice["id"], public=False)[0], 200)
+        self.assertEqual(self.action("delete-user", id=uid)[0], 200)
+        self.assertFalse(result.exists())
+        self.token = bob
+        self.assertEqual(self.action("read-item", id=voice["id"])[0], 403)

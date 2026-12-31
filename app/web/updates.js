@@ -12,9 +12,12 @@ const updates = (() => {
     const v = a.split(".").map(Number), w = b.split(".").map(Number);
     return (v[0] - w[0] || v[1] - w[1] || (v[2] || 0) - (w[2] || 0)) > 0;
   }
+  function version(value) {
+    return typeof value === "string" && /^\d+\.\d+(\.\d+)?$/.test(value);
+  }
   function valid(r) {
-    return r && typeof r.version === "string" && /^\d+\.\d+(\.\d+)?$/.test(r.version)
-      && Array.isArray(r.patch_from) && Array.isArray(r.changelog)
+    return r && version(r.version) && Array.isArray(r.patch_from)
+      && r.patch_from.every(version) && Array.isArray(r.changelog)
       && r.changelog.every(line => typeof line === "string");
   }
   function render() {
@@ -41,26 +44,31 @@ const updates = (() => {
       }
     }
   }
-  async function check() {
-    if (button.disabled) return;
-    button.disabled = true;
-    render();
+  async function read(source) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
+    const timeout = setTimeout(() => controller.abort(), source === url ? 5000 : 3000);
     try {
-      const response = await fetch(url, {
-        headers: {Accept: "application/vnd.github.raw+json"}, signal: controller.signal,
-        credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store", redirect: "error",
+      const response = await fetch(source, {
+        headers: {Accept: source === url ? "application/vnd.github.raw+json" : "application/json"},
+        signal: controller.signal, credentials: "omit", referrerPolicy: "no-referrer",
+        cache: "no-store", redirect: "error",
       });
       if (!response.ok) throw Error();
       const data = await response.json();
       if (!valid(data)) throw Error();
-      release = data;
+      return data;
+    } finally { clearTimeout(timeout); }
+  }
+  async function check() {
+    if (button.disabled) return;
+    button.disabled = true;
+    render();
+    try {
+      release = updateSource ? await read(updateSource).catch(() => read(url)) : await read(url);
       failed = false;
     } catch {
       failed = true;
     } finally {
-      clearTimeout(timeout);
       button.disabled = false;
       checked = Date.now();
       try { localStorage.setItem(key, JSON.stringify({checked, release, failed})); } catch {}

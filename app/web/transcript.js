@@ -71,13 +71,10 @@ function createTranscript() {
     }
   }
 
-  function clearReference(old) {
-    if (!old.transcript) return;
+  function clearReference() {
     const input = $("in-ref_text");
-    if (input?.value === old.transcript) input.value = "";
-    for (const [id, draft] of Object.entries(drafts)) {
-      if (models[id]?.group === "tts" && draft.ref_text === old.transcript) draft.ref_text = "";
-    }
+    if (input) input.value = "";
+    if (drafts.tts) drafts.tts.ref_text = "";
   }
 
   async function reference() {
@@ -98,7 +95,7 @@ function createTranscript() {
     $("error").textContent = "";
     renderResult();
     queue = queue.then(async () => {
-      const here = () => group === "tts" && model === key;
+      const here = () => group === "tts" && !!model;
       try {
         const res = await submit(task, body);
         if (!res.ok) throw Error(await res.text());
@@ -106,7 +103,6 @@ function createTranscript() {
         const words = segments.map(cue => cue.text).join(" ").replace(/([\u3400-\u9fff，。！？、]) +(?=[\u3400-\u9fff])/g, "$1");
         if (words.length > 600) throw Error(tr("逐字稿过长，请缩短参考录音。"));
         if (filesByGroup.tts?.reference !== reference) return;
-        reference.transcript = words;
         if (here()) {
           if ($("in-ref_text").value === before) $("in-ref_text").value = words;
         } else if (drafts[key]?.ref_text === before) drafts[key].ref_text = words;

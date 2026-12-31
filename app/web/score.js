@@ -167,7 +167,7 @@ function createScore() {
     $("score-state").textContent = tr("正在取消…");
     const id = ticket;
     for (let i = 0; i < 12 && busy && id === ticket; i++) {
-      const r = await fetch("/", {method:"POST", headers:{"X-Workbench":"cancel-score","X-Score":id,"X-Music-Key":musicKey},body:""}).catch(() => null);
+      const r = await workbenchRequest({"X-Workbench":"cancel-score","X-Score":id,"X-Music-Key":musicKey}).catch(() => null);
       if (r?.ok && await r.json()) break;
       await new Promise(f => setTimeout(f, 300));
     }

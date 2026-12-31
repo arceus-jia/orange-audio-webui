@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Orange Audio WebUI __VERSION__</title>
+    <link rel="icon" href="/avatar.jpg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/login.js" defer></script>
+  </head>
+  <body class="sign-in" data-setup="__SETUP__">
+    <main class="card">
+      <div class="brand">
+        <img class="avatar" src="/avatar.jpg" width="40" height="40" alt="" />
+        <span>Orange</span> Audio <b>WebUI</b>
+      </div>
+      <h1 id="welcome"></h1>
+      <p class="hint" id="instruction"></p>
+      <form method="post">
+        <label class="label"><span id="name-label"></span>
+          <input id="name" type="text" maxlength="32" autocapitalize="none" autocomplete="username" required />
+        </label>
+        <label class="label" hidden><span id="code-label"></span>
+          <input id="code" type="password" autocomplete="one-time-code" />
+        </label>
+        <label class="label"><span id="password-label"></span>
+          <input id="password" type="password" maxlength="128" autocomplete="current-password" required />
+        </label>
+        <label class="label" hidden><span id="confirm-label"></span>
+          <input id="confirm" type="password" maxlength="128" autocomplete="new-password" />
+        </label>
+        <p role="alert"></p>
+        <button class="primary" type="submit" id="login"></button>
+      </form>
+      <footer><span>WebUI __VERSION__</span><button id="switch-language" type="button">English</button></footer>
+    </main>
+  </body>
+</html>

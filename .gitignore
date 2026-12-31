@@ -19,3 +19,6 @@ runtime/
 *.zip
 *.partial
 .DS_Store
+
+/data/
+/update-source.txt
