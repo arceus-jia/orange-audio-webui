@@ -27,6 +27,7 @@ class SharedTest(unittest.TestCase):
         self.server.cookie = "orange_test"
         self.store.start_setup(True)
         self.token = self.store.login({"password": "test-only-admin", "code": self.store.code}, "local")
+        self.store.login_policy(True)
         self.server.music_key = b"test-only"
         self.server.settings = launch.preferences({})
         self.server.allowed_hosts = {"example.test"}
@@ -64,6 +65,74 @@ class SharedTest(unittest.TestCase):
         self.assertEqual(self.post({**status, "Host": "untrusted.test"}), 403)
         for action in ("folder", "sharing", "cancel-score"):
             self.assertEqual(self.post({"X-Workbench": action}), 403)
+
+    def test_local_owner_with_lan_enabled_and_optional_login(self):
+        self.server.forced = False
+        self.store.login_policy(False)
+        self.token = ""
+        host = f"127.0.0.1:{self.server.server_port}"
+        local = {"Host": host, "Origin": "http://" + host, "X-Page": "local"}
+        config = json.loads(self.request(local, method="GET")[1])
+        self.assertTrue(config["account"]["admin"])
+        self.assertTrue(config["account"]["network"])
+        self.assertFalse(config["shared"])
+        for remote in ({}, {**local, "X-Forwarded-For": "192.0.2.5"}):
+            self.assertTrue(json.loads(self.request(remote, method="GET")[1])["account"]["guest"])
+        self.assertEqual(self.request({**local, "X-Workbench": "login-policy"}, '{"required":true}')[0], 200)
+        self.assertIn(b'id="login"', self.request(local, method="GET")[1])
+        self.assertEqual(self.post({**local, "X-Workbench": "status"}), 401)
+
+    def test_guest_can_use_public_voices_but_has_no_account_or_server_controls(self):
+        self.store.login_policy(False)
+        file = self.root / "preview.wav"
+        file.write_bytes(b"demo")
+        self.store.save(1, file, "demo", transcript="text")
+        item, = self.store.items(1, "voices")
+        self.token = ""
+        def guest(action, **body):
+            return self.request({"X-Workbench": action, "X-Page": "guest"}, json.dumps(body))
+        config = json.loads(self.request({}, method="GET")[1])
+        self.assertEqual(config["pageId"], "guest")
+        self.assertFalse(config["manageModels"])
+        self.assertEqual(guest("voices"), (200, b"[]"))
+        self.assertEqual(guest("read-item", id=item["id"])[0], 403)
+        self.store.media(1, "publish-voice", dict(id=item["id"], public=True))
+        self.assertEqual(guest("read-item", id=item["id"]), (200, b"demo"))
+        for action in ("settings", "save-voice", "delete-item", "publish-voice", "outputs", "change-password",
+                       "users", "create-user", "admin-password", "sharing", "login-policy", "install-status",
+                       "install-model", "remove-model", "release", "verify", "folder"):
+            self.assertEqual(guest(action, id=1)[0], 403, action)
+        self.assertEqual(guest("status")[0], 200)
+        self.store.login_policy(True)
+        self.assertEqual(guest("status")[0], 401)
+
+    def test_guest_outputs_are_temporary_for_all_result_types(self):
+        self.store.login_policy(False)
+        self.token = ""
+        headers = {"Content-Type": "multipart/form-data", "X-Page": "guest", "X-Music-Key": "test-only"}
+        (self.root / "cache").mkdir()
+        result = {}
+        def generate(job, fields):
+            (job / "render.wav").write_bytes(b"sample")
+            (job / "render.zip").write_bytes(b"stems")
+            return result
+        with patch.object(launch, "ROOT", self.root), patch.object(launch.library, "inspect_model", return_value={"state": "ready"}), \
+             patch.object(launch, "read_form") as read, patch.object(launch, "generate", side_effect=generate):
+            for model, result in (("restore", dict(seed=0, duration=1, sample_rate=48000, elapsed=1, reused=False)),
+                                  ("bandit", dict(tracks=[])), ("moss", dict(segments=[{"text":"demo"}])),
+                                  ("ace-q4", dict(abc="score"))):
+                read.return_value = {"model": model}
+                if model == "ace-q4":
+                    self.assertEqual(self.post(headers), 422)
+                    headers["X-ACE-Terms"] = "accepted"
+                status, content = self.request(headers)
+                self.assertEqual(status, 200)
+                self.assertTrue(content)
+        # HTTPServer dispatches this request after the preceding handler has removed the job.
+        self.assertEqual(self.post({"X-Workbench": "status", "X-Page": "guest"}), 200)
+        self.assertFalse(list((self.root / "cache").iterdir()))
+        self.assertFalse((self.root / "data/users").exists())
+        self.assertEqual(self.store.items(1, "outputs"), [])
 
     def test_install_requires_admin_and_music_consent(self):
         headers = {"X-Workbench": "install-model", "X-Model": "restore"}

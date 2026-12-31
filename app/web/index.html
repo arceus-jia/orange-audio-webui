@@ -29,12 +29,22 @@
           <strong id="identity"></strong>
           <p id="mode-hint" class="hint"></p>
           <div class="profile-actions">
-            <button type="button" class="secondary" id="sharing"></button>
+            <button type="button" class="secondary" id="sign-in" hidden>登录</button>
             <button type="button" class="secondary" id="users">用户管理</button>
             <button type="button" class="secondary" id="change-password">修改密码</button>
             <button type="button" class="secondary" id="logout">退出登录</button>
           </div>
         </section>
+        <div id="access-controls" hidden>
+          <label class="setting" for="sharing">
+            <span>允许局域网访问<small id="network-note"></small></span>
+            <input type="checkbox" role="switch" id="sharing" />
+          </label>
+          <label class="setting" for="require-login">
+            <span>要求账号登录<small>开启后，本机和其他设备都需要登录。</small></span>
+            <input type="checkbox" role="switch" id="require-login" />
+          </label>
+        </div>
         <label class="setting" for="language">
           <span>界面语言</span>
           <select id="language"><option value="zh">简体中文</option><option value="en">English</option></select>
@@ -55,7 +65,7 @@
             <option value="60">60 分钟</option><option value="0">仅手动释放</option>
           </select>
         </label>
-        <p class="hint">偏好随账号保存在工作台主机上。</p>
+        <p class="hint" id="preference-note">偏好随账号保存在工作台主机上。</p>
         <div class="settings-actions">
           <button type="button" class="secondary" id="cancel-settings">取消</button>
           <button type="submit" class="primary" id="save-settings">保存设置</button>
@@ -167,8 +177,9 @@
             </details>
             <details>
               <summary>个人使用与共享</summary>
-              <p class="hint">自己用时直接启动即可。要让朋友使用，在设置中开启共享，设置管理员密码后重启。用 admin 登录，在「用户管理」里为每个人创建账号。朋友请使用主机的局域网 IP 和启动端口访问。请只在可信网络内共享。</p>
-              <p class="hint">打开「我的作品」可回听和下载。音色克隆或转换时，上传获授权的参考录音，点「保存音色」。在「音色库」中可再次使用，只有管理员可以把自己的音色设为公开。</p>
+              <p class="hint">自己用时直接启动即可。在「设置」中打开「允许局域网访问」并重启，朋友就能通过主机的局域网 IP 和端口使用。若要限制访问，打开「要求账号登录」，用 admin 在「用户管理」中创建账号。</p>
+              <p class="hint">访客可直接使用工具和公开音色，请在离开页面前下载结果。有账号时可从「设置」登录。</p>
+              <p class="hint">本机管理员和已登录用户可在「我的作品」回听和下载。音色克隆或转换时，上传获授权的参考录音，点「保存音色」。在「音色库」中可再次使用，只有管理员可以把自己的音色设为公开。</p>
             </details>
             <details class="guide-list">
               <summary>使用教程</summary>

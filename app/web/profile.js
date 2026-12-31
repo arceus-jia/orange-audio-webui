@@ -84,28 +84,51 @@ function createProfile() {
   const confirmPassword = ["confirm", "确认密码"];
   function showSettings() {
     $("settings-title").textContent = tr(account.admin ? "系统设置" : "个人设置");
-    const sharing = account.forced || account.nextShared;
-    $("identity").textContent = shared ? account.name + " · " + tr(account.admin ? "管理员" : "普通用户") : tr("个人模式");
-    $("sharing").hidden = !account.admin || account.forced;
-    $("sharing").textContent = tr(sharing ? "关闭共享" : "开启共享");
-    $("users").hidden = !account.admin || !sharing;
-    $("logout").hidden = !shared;
-    $("change-password").hidden = !account.hasPassword;
-    $("mode-hint").textContent = tr(sharing !== shared ? "启动模式已保存，请重启工作台生效。" :
-      shared ? "共享模式 · 每个人使用自己的账号。" : "仅本机使用。开启共享后可为朋友创建账号。");
+    $("identity").textContent = account.guest ? tr("访客") :
+      shared ? account.name + " · " + tr(account.admin ? "管理员" : "普通用户") : tr("本机管理员");
+    $("access-controls").hidden = !account.admin;
+    $("sharing").disabled = account.forced;
+    $("sharing").checked = account.forced || account.nextShared;
+    $("require-login").checked = account.requireLogin;
+    $("network-note").textContent = tr(account.forced ? "已通过启动参数开启。" :
+      account.network !== account.nextShared ? "已保存，请重启工作台生效。" : "更改后需要重启工作台。");
+    $("sign-in").hidden = !account.guest;
+    $("sign-in").textContent = tr(account.setup ? "设置管理员密码" : "登录");
+    $("users").hidden = !account.admin || !account.hasPassword;
+    $("logout").hidden = account.guest || !shared;
+    $("change-password").hidden = account.guest;
+    $("change-password").textContent = tr(account.hasPassword ? "修改密码" : "设置管理员密码");
+    $("mode-hint").textContent = tr(account.guest ? "可以直接使用工具和公开音色。结果仅在当前页面保留。" :
+      account.requireLogin ? "已要求账号登录。" : account.network ?
+      "其他设备可以免登录使用工具，无法管理模型或查看私人作品。" : "仅本机使用。无需登录。");
+    $("preference-note").textContent = tr(account.guest ? "访客偏好只保存在此浏览器中。" : "偏好随账号保存在工作台主机上。");
   }
-  $("sharing").onclick = () => {
-    const enabled = !account.nextShared;
-    const first = enabled && !account.hasPassword;
-    open(enabled ? "开启共享" : "关闭共享", !enabled ? "重启后仅限本机使用，已有账号和作品会保留。" :
-      first ? "请先设置 admin 密码。重启后将允许网络访问，所有人都需要登录。请只在可信网络内共享。" :
-      "重启后允许网络访问，请使用已有的 admin 密码登录。");
-    form("保存并在重启后生效", first ? [password, confirmPassword] : [], async data => {
-      await call("sharing", {enabled, password: data.password});
+  $("sign-in").onclick = () => location.assign("/login" + location.hash);
+  $("sharing").onchange = () => {
+    const enabled = $("sharing").checked;
+    $("sharing").checked = !enabled;
+    open(enabled ? "允许局域网访问" : "关闭局域网访问", !enabled ?
+      "重启后仅限本机使用，已有账号和作品会保留。" : account.requireLogin ?
+      "重启后其他设备可通过主机 IP 和端口登录。" :
+      "重启后，能访问此端口的人都能使用显卡。仅在可信网络中开启。");
+    form("保存并在重启后生效", [], async () => {
+      await call("sharing", {enabled});
       account.nextShared = enabled;
-      if (first) account.hasPassword = true;
       showSettings();
       modal.close();
+    });
+  };
+  $("require-login").onchange = () => {
+    const required = $("require-login").checked;
+    $("require-login").checked = !required;
+    const first = required && !account.hasPassword;
+    open(required ? "要求账号登录" : "允许免登录访问", required ?
+      first ? "为 admin 设置密码。保存后立即生效，请重新登录。" :
+      "立即要求登录，未登录的页面会刷新。请先保存作品。" :
+      "立即允许免登录使用。本机直接访问拥有管理权限，网络访客只能使用工具和公开音色。");
+    form("确认更改", first ? [password, confirmPassword] : [], async data => {
+      await call("login-policy", {required, password: data.password});
+      location.reload();
     });
   };
   $("logout").onclick = guard($("logout"), async () => {
@@ -114,6 +137,16 @@ function createProfile() {
     location.reload();
   });
   $("change-password").onclick = () => {
+    if (!account.hasPassword) {
+      open("设置管理员密码", "设置密码后可管理用户。是否要求登录由单独的开关控制。");
+      form("设置管理员密码", [password, confirmPassword], async data => {
+        await call("admin-password", {password: data.password});
+        account.hasPassword = true;
+        showSettings();
+        modal.close();
+      });
+      return;
+    }
     open("修改密码", "修改后所有设备都需要重新登录。");
     form("修改密码", [["current", "当前密码"], password, confirmPassword], async data => {
       await call("change-password", data);
@@ -154,7 +187,8 @@ function createProfile() {
 
   async function media(voices, input) {
     const rows = await call(voices ? "voices" : "outputs");
-    open(voices ? "音色库" : "我的作品", !rows.length ?
+    open(voices ? "音色库" : "我的作品", account.guest ?
+      (rows.length ? "访客可以试听和使用公开音色。" : "暂时没有公开音色，仍可上传自己的参考录音。") : !rows.length ?
       (voices ? "在音色克隆或转换中上传参考录音，点「保存音色」。" : "生成后，音频、分轨、乐谱和转录原稿会出现在这里。") :
       voices ? "个人音色仅自己可见。公开音色可供这台主机的所有用户试听和使用。" :
         "保存的是原始结果。修改过的文字和乐谱请在工具页另行导出。");
@@ -220,7 +254,8 @@ function createProfile() {
   $("voices").onclick = guard($("voices"), () => media(true));
   function reference(box, input) {
     const buttons = element("div", "profile-actions");
-    buttons.append(action("从音色库选择", () => media(true, input)), action("保存音色", () => {
+    buttons.append(action("从音色库选择", () => media(true, input)));
+    if (!account.guest) buttons.append(action("保存音色", () => {
       const file = input.files[0];
       if (!file) {
         $("error").textContent = tr("请先上传角色参考音频。");

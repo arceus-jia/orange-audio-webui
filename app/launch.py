@@ -151,12 +151,24 @@ class Page(BaseHTTPRequestHandler):
         name = self.server.cookie
         return cookies[name].value if name in cookies else ""
 
+    def local_owner(self):
+        # Never grant implicit host privileges on a headless or proxied listener.
+        port = self.server.server_port
+        return (not self.server.forced and self.client_address[0] == "127.0.0.1"
+                and self.connection.getsockname()[0] == "127.0.0.1"
+                and self.headers.get("Host") in (f"127.0.0.1:{port}", f"localhost:{port}")
+                and not any(h in self.headers for h in ("Forwarded", "X-Forwarded-For", "X-Real-IP")))
+
     def identity(self):
         store = self.server.accounts
-        if not self.server.shared:
+        required = store.requires_login()
+        if not required and self.local_owner():
             return store.user(1), "local"
         token = self.cookie()
-        return store.session(token), fingerprint(token)
+        user = store.session(token)
+        if user is None and not required and self.server.shared:
+            return {"id": 0, "name": "", "prefs": "{}", "password": None}, "guest"
+        return user, fingerprint(token)
 
     def json(self, data, **headers):
         return self.send(json.dumps(data), "application/json", **headers)
@@ -176,18 +188,23 @@ class Page(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.valid_host():
             return self.send_error(403)
-        if self.path == "/":
+        if self.path in ("/", "/login"):
             user, page_id = self.identity()
-            if user is None:
+            if user is None or (self.path == "/login" and page_id == "guest"):
                 login = (WEB / "login.html").read_text(encoding="utf-8")
                 login = login.replace("__SETUP__", "yes" if self.server.accounts.code else "no")
+                login = login.replace("__OPTIONAL__", "yes" if page_id == "guest" else "no")
                 return self.send(login.replace("__VERSION__", VERSION), "text/html; charset=utf-8")
+            if self.path == "/login":
+                return self.send("", status=303, Location="/")
             admin = user["id"] == 1
-            cfg = {**self.server.config, "settings": preferences(json.loads(user["prefs"])),
+            cfg = {**self.server.config, "shared": page_id != "local", "settings": preferences(json.loads(user["prefs"])),
                    "inventory": library.inventory(), "pageId": page_id,
                    "manageModels": admin, "installable": list(worker.CATALOG) if admin else [],
                    "account": {"name": user["name"], "id": user["id"], "admin": admin,
+                               "guest": page_id == "guest", "setup": bool(self.server.accounts.code),
                                "hasPassword": bool(user["password"]), "forced": self.server.forced,
+                               "network": self.server.shared, "requireLogin": self.server.accounts.requires_login(),
                                "nextShared": self.server.accounts.shared()}}
             config = json.dumps(cfg, ensure_ascii=False).replace("<", "\\u003c")
             return self.send(self.server.page.replace("__CONFIG__", config), "text/html; charset=utf-8")
@@ -264,7 +281,7 @@ class Page(BaseHTTPRequestHandler):
     def dispatch(self):
         action = self.headers.get("X-Workbench")
         store = self.server.accounts
-        if action == "login" and self.server.shared:
+        if action == "login" and (self.server.shared or store.requires_login()):
             token = store.login(self.payload(), self.client_address[0])
             secure = "; Secure" if self.headers["Origin"].startswith("https://") else ""
             cookie = f"{self.server.cookie}={token}; HttpOnly; SameSite=Strict; Path=/{secure}"
@@ -273,11 +290,13 @@ class Page(BaseHTTPRequestHandler):
         if user is None or self.headers.get("X-Page") != page_id:
             return self.send("请重新登录。", status=401)
         uid = user["id"]
+        if uid == 0 and action not in (None, "status", "inventory", "voices", "read-item", "cancel-score"):
+            raise Denied
         if action == "logout":
             store.logout(self.cookie())
             return self.json(True, **{"Set-Cookie": self.server.cookie + "=; Max-Age=0; Path=/; HttpOnly; SameSite=Strict"})
         admin_actions = ("users", "create-user", "enable-user", "delete-user", "reset-password",
-                         "sharing", "publish-voice", "install-status", "install-model", "remove-model",
+                         "sharing", "login-policy", "admin-password", "publish-voice", "install-status", "install-model", "remove-model",
                          "folder", "verify", "release")
         if uid != 1 and action in admin_actions:
             raise Denied
@@ -293,7 +312,18 @@ class Page(BaseHTTPRequestHandler):
             if self.server.forced:
                 raise Denied
             data = self.payload()
-            store.sharing(data.get("enabled"), data.get("password"))
+            store.sharing(data.get("enabled"))
+            return self.json(True)
+        if action in ("login-policy", "admin-password"):
+            data = self.payload()
+            if action == "admin-password":
+                if page_id != "local":
+                    raise Denied
+                store.login_policy(None, data.get("password"))
+            else:
+                if type(data.get("required")) is not bool:
+                    raise Denied
+                store.login_policy(data["required"], data.get("password"))
             return self.json(True)
         if action in ("voices", "outputs"):
             return self.json(store.items(uid, action))
@@ -311,10 +341,10 @@ class Page(BaseHTTPRequestHandler):
             store.save_prefs(uid, data)
             if uid == 1:
                 GPU.set_idle(data["idle"] * 60)
-                if not self.server.shared and GPU.key and not library.available(GPU.key, data):
+                if page_id == "local" and GPU.key and not library.available(GPU.key, data):
                     GPU.release()
             return self.json(True)
-        if action == "folder" and self.server.shared:
+        if action == "folder" and page_id != "local":
             raise Denied
         if action == "cancel-score":
             if not self.music_access():
@@ -395,10 +425,12 @@ class Page(BaseHTTPRequestHandler):
             try:
                 with QUEUE:
                     try:
-                        active, _ = self.identity()
-                        if not active:
+                        active, current = self.identity()
+                        if not active or current != page_id:
                             return self.send("请重新登录。", status=401)
                         settings = preferences(json.loads(active["prefs"]))
+                        if uid == 0:
+                            settings["aceTerms"] = self.headers.get("X-ACE-Terms") == "accepted"
                         if not library.available(model, settings):
                             return self.send("请先安装并启用模型。", status=422)
                         result = generate(job, fields)
@@ -410,10 +442,13 @@ class Page(BaseHTTPRequestHandler):
                     SCORES.pop((uid, score_id), None)
             if "error" in result:
                 return self.send(result["error"] + " 可查看 last-job.log。", status=422)
-            if not self.identity()[0]:
+            active, current = self.identity()
+            if not active or current != page_id:
                 return self.send("请重新登录。", status=401)
-            local = not self.server.shared
+            local = page_id == "local"
             if "abc" in result or "segments" in result:
+                if not uid:
+                    return self.json(result)
                 if "abc" in result:
                     path = job / "score.abc"
                     path.write_text(result["abc"], encoding="utf-8")
@@ -425,12 +460,15 @@ class Page(BaseHTTPRequestHandler):
                     path.write_text("\n".join(lines), encoding="utf-8")
                     store.save(uid, path, model, local=local)
                 return self.json(result)
+            suffix = ".zip" if "tracks" in result else ".wav"
+            path = job / ("render" + suffix)
+            if uid:
+                path = store.save(uid, path, model, local=local)
+            filename = path.name if uid else "Orange_Audio_WebUI_" + secrets.token_hex(6) + suffix
             if "tracks" in result:
-                path = store.save(uid, job / "render.zip", model, local=local)
-                return self.send_file(path, **{"X-Tracks": json.dumps(dict(result, filename=path.name))})
-            path = store.save(uid, job / "render.wav", model, local=local)
+                return self.send_file(path, **{"X-Tracks": json.dumps(dict(result, filename=filename))})
             self.send_file(path, **{
-                "X-Reused": int(result["reused"]), "X-Wav": path.name, "X-Duration": result["duration"],
+                "X-Reused": int(result["reused"]), "X-Wav": filename, "X-Duration": result["duration"],
                 "X-Rate": result["sample_rate"], "X-Elapsed": result["elapsed"],
                 "X-Seed": result["seed"] if result["seed"] is not None else "",
             })
@@ -451,7 +489,7 @@ def update_source():
 def main():
     parser = argparse.ArgumentParser(description="Orange Audio WebUI")
     parser.add_argument("--port", type=int, default=7860)
-    parser.add_argument("--listen", action="store_true", help="require accounts and serve on the network")
+    parser.add_argument("--listen", action="store_true", help="allow network access independently of login settings")
     parser.add_argument("--allow-install", action="append", choices=worker.CATALOG, default=[],
                         help=argparse.SUPPRESS)
     parser.add_argument("--manage-models", action="store_true",
@@ -501,23 +539,28 @@ def main():
         server.accounts = accounts
         accounts.start_setup(shared)
         if accounts.code:
-            print("首次共享，请在本机查看一次性设置码文件", accounts.code_file, flush=True)
+            print("如需远程设置管理员密码，请在本机查看一次性设置码文件", accounts.code_file, flush=True)
         server.music_key = key
         server.allowed_hosts = {f"localhost:{server.server_port}"}
         if shared:
             server.allowed_hosts.update(args.allow_host)
         GPU.set_idle(preferences(json.loads(accounts.user(1)["prefs"]))["idle"] * 60)
         server.update_source = update_source()
-        server.config = {"gpu": gpu, "models": worker.CATALOG, "shared": shared, "privateMusic": bool(key),
+        server.config = {"gpu": gpu, "models": worker.CATALOG, "privateMusic": bool(key),
                          "sources": library.sources(), "updateSource": server.update_source,
                          "windowsVersion": VERSION if PORTABLE else None}
         server.page = (WEB / "index.html").read_text(encoding="utf-8").replace("__VERSION__", VERSION)
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Orange Audio WebUI   {url}", flush=True)
         if shared:
-            print("共享模式 · 需登录。请仅在可信网络使用。", flush=True)
+            print("允许网络访问。请仅在可信网络使用。", flush=True)
+        if accounts.requires_login():
+            print("需要账号登录。作品按账号保存到", ROOT / "data/users", flush=True)
         else:
-            print("音频保存到", ROOT / "output", flush=True)
+            if not args.listen:
+                print("本机免登录作品保存到", ROOT / "output", flush=True)
+            if shared:
+                print("未要求账号登录。访客结果仅保留在当前页面。", flush=True)
         if not args.no_browser and not args.listen:
             webbrowser.open(url)
         try:

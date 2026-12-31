@@ -47,7 +47,7 @@ class Accounts:
                 CREATE TABLE IF NOT EXISTS users (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE COLLATE NOCASE,
                     password BLOB, enabled INTEGER DEFAULT 1, prefs TEXT DEFAULT '{}');
-                CREATE TABLE IF NOT EXISTS startup (shared INTEGER);
+                CREATE TABLE IF NOT EXISTS startup (shared INTEGER, require_login INTEGER DEFAULT 0);
                 CREATE TABLE IF NOT EXISTS sessions (
                     digest TEXT PRIMARY KEY, owner INTEGER REFERENCES users ON DELETE CASCADE, expires INTEGER);
                 CREATE TABLE IF NOT EXISTS media (
@@ -55,9 +55,15 @@ class Accounts:
                     kind TEXT, name TEXT, filename TEXT, local INTEGER, created INTEGER,
                     transcript TEXT, public INTEGER DEFAULT 0);
             """)
+            if "require_login" not in {col["name"] for col in db.execute("PRAGMA table_info(startup)")}:
+                # Earlier shared installations with accounts must keep their sign-in requirement.
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("ALTER TABLE startup ADD COLUMN require_login INTEGER DEFAULT 0")
+                db.execute("""UPDATE startup SET require_login=1 WHERE shared=1 OR
+                              EXISTS(SELECT 1 FROM users WHERE id=1 AND password IS NOT NULL)""")
             if not db.execute("SELECT 1 FROM users WHERE id=1").fetchone():
                 db.execute("INSERT INTO users(id,name,prefs) VALUES(1,'admin',?)", (json.dumps(legacy),))
-                db.execute("INSERT INTO startup VALUES(0)")
+                db.execute("INSERT INTO startup(shared) VALUES(0)")
 
     @contextmanager
     def db(self, write=False):
@@ -76,9 +82,14 @@ class Accounts:
         with self.db() as db:
             return bool(db.execute("SELECT shared FROM startup").fetchone()[0])
 
+    def requires_login(self):
+        with self.db() as db:
+            return bool(db.execute("SELECT require_login FROM startup").fetchone()[0])
+
     def start_setup(self, shared):
         self.code_file.unlink(missing_ok=True)
-        if not shared:
+        self.code = None
+        if not shared and not self.requires_login():
             with self.db() as db:
                 db.execute("DELETE FROM sessions")
         elif not self.user(1)["password"]:
@@ -136,13 +147,28 @@ class Accounts:
             self.failures.pop(address, None)
             return token
 
-    def sharing(self, enabled, password):
+    def sharing(self, enabled):
         if type(enabled) is not bool:
-            raise ValueError("请选择启动模式。")
-        with self.db(write=True) as db:
-            if enabled and not db.execute("SELECT password FROM users WHERE id=1").fetchone()[0]:
-                db.execute("UPDATE users SET password=? WHERE id=1", (password_hash(password),))
+            raise ValueError("请选择网络访问方式。")
+        with self.db() as db:
             db.execute("UPDATE startup SET shared=?", (enabled,))
+
+    def login_policy(self, required, password=None):
+        # A local owner can set the first password independently of requiring login.
+        if type(required) is not bool and not (required is None and password is not None):
+            raise Denied
+        with self.lock:
+            with self.db(write=True) as db:
+                configured = db.execute("SELECT password IS NOT NULL FROM users WHERE id=1").fetchone()[0]
+                if required is None and configured:
+                    raise Denied
+                if not configured and (required or password is not None):
+                    db.execute("UPDATE users SET password=? WHERE id=1", (password_hash(password),))
+                if required is not None:
+                    db.execute("UPDATE startup SET require_login=?", (required,))
+            if self.code and self.user(1)["password"]:
+                self.code = None
+                self.code_file.unlink(missing_ok=True)
 
     def password(self, uid, password, current=None):
         with self.db(write=True) as db:

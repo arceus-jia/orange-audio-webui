@@ -3,6 +3,8 @@ const $ = id => document.getElementById(id);
 const setup = document.body.dataset.setup === "yes";
 const error = document.querySelector('[role="alert"]');
 let en = false;
+$("back-to-guest").hidden = document.body.dataset.optional !== "yes";
+$("back-to-guest").href = "/" + location.hash;
 if (setup) {
   $("name").value = "admin";
   $("name").readOnly = true;
@@ -17,6 +19,7 @@ function language() {
   document.documentElement.lang = en ? "en" : "zh-CN";
   const label = (id, zh, english) => $(id).textContent = en ? english : zh;
   error.textContent = "";
+  label("back-to-guest", "返回工作台", "Back to workbench");
   label("switch-language", "English", "简体中文");
   label("name-label", "用户名", "Username");
   if (setup) {
@@ -48,7 +51,8 @@ document.querySelector("form").onsubmit = async event => {
     const res = await fetch("/", {method: "POST", headers: {"X-Workbench": "login"},
       body: JSON.stringify({name: $("name").value, password, code: $("code").value.trim()})});
     if (res.ok) {
-      location.reload();
+      if (location.pathname === "/") location.reload();
+      else location.replace("/" + location.hash);
       return;
     }
     const reason = await res.text();

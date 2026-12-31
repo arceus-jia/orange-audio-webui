@@ -18,6 +18,13 @@ const drafts = {},
 let {account, pageId, updateSource, models, sources, installable, manageModels, gpu, settings, inventory, shared, privateMusic, windowsVersion} = JSON.parse($("config").textContent);
 const musicStorage = "orange-music-" + pageId;
 let musicKey = "";
+if (account.guest) {
+  $("history").hidden = true;
+  try {
+    const saved = JSON.parse(localStorage.getItem("orange-guest-settings"));
+    if (saved && Array.isArray(saved.disabled)) Object.assign(settings, saved);
+  } catch {}
+}
 $("idle").closest("label").hidden = $("release").hidden = !account.admin;
 $("folder").hidden = shared;
 async function workbenchRequest(headers, body = "") {
@@ -60,6 +67,10 @@ function restoreModels() {
 async function saveSettings() {
   const data = JSON.stringify({...settings, selected: settings.remember ? selected : {}});
   try {
+    if (account.guest) {
+      localStorage.setItem("orange-guest-settings", data);
+      return true;
+    }
     const res = await workbenchRequest({"X-Workbench": "settings"}, data);
     if (!res.ok) throw Error();
     return true;
@@ -1014,6 +1025,10 @@ async function readTracks(res) {
   }));
   return data;
 }
+function savedResult(filename) {
+  if (account.guest) return tr("访客结果仅在本页可用，关闭前请下载。");
+  return shared ? tr("已保存到「我的作品」") : tr("已保存至") + " output/" + filename;
+}
 function renderTracks(task, state) {
   const panel = $("tracks");
   panel.replaceChildren();
@@ -1031,7 +1046,7 @@ function renderTracks(task, state) {
   if (panel.hidden) return;
   $("result-note").textContent = "WAV · " + task.sample_rate / 1000 + " kHz · " + task.duration + " " + tr("秒") +
     " · " + tr("耗时") + " " + task.elapsed + " " + tr("秒") + " · " +
-    (shared ? tr("已保存到「我的作品」") : tr("已保存至") + " output/" + task.filename);
+    savedResult(task.filename);
   const all = element("a", "secondary", "下载全部音轨 ZIP");
   all.href = task.zip;
   all.download = task.filename;
@@ -1097,7 +1112,7 @@ function renderResult() {
       ? `WAV · ${rate} · ${t.duration} ${tr("秒")}${t.elapsed != null ? " · " + tr("耗时") + " " + t.elapsed + " " + tr("秒") : ""}`
       : "",
     error: message(t?.error) || tr("请重试。"),
-    idle: tr(shared ? "生成后可以试听，也可以在「我的作品」中找到。" : "生成后可在这里试听，WAV 会自动保存在 output 文件夹。"),
+    idle: tr(account.guest ? "访客结果仅在本页可用，关闭前请下载。" : shared ? "生成后可以试听，也可以在「我的作品」中找到。" : "生成后可在这里试听，WAV 会自动保存在 output 文件夹。"),
   }[state];
   document.querySelector(".monitor").hidden = !model && (state === "idle" || group === "separate" || group === "asr" || group === "repair");
   if (group === "repair" && model) {
@@ -1114,7 +1129,7 @@ function renderResult() {
   if (t?.reused) $("result-note").append(" · " + tr("已复用模型"));
   if (t?.seed != null) $("result-note").append(" · Seed " + t.seed);
   if (state === "done" && t.url) $("result-note").append(" · " +
-    (shared ? tr("已保存到「我的作品」") : tr("已保存至") + " output/" + t.filename));
+    savedResult(t.filename));
   const url = t?.url || "";
   if (player.dataset.url !== url) {
     player.pause();
