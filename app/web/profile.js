@@ -185,6 +185,57 @@ function createProfile() {
   }
   $("users").onclick = guard($("users"), async () => listUsers(await call("users")));
 
+  function useVoice(dest, file, transcript, input) {
+    if (group !== dest || $("tool").hidden) {
+      history.pushState(null, "", "#" + dest);
+      openLinkedGroup();
+    }
+    const target = $("in-reference");
+    if (!target || target.disabled || (input && input !== target)) throw Error(tr("请先选择已启用的模型。"));
+    assignFile(target, file);
+    if (dest === "tts") $("in-ref_text").value = transcript;
+    if (modal.open) modal.close();
+  }
+  function saveVoice(file, transcript, input) {
+    open("保存音色", "保存参考录音及当前逐字稿。默认仅自己可见，请确保有使用授权。");
+    form("保存音色", [["name", "音色名称", "text", 48]], async data => {
+      const info = new FormData();
+      info.set("reference", file);
+      info.set("name", data.name);
+      info.set("transcript", transcript);
+      await call("save-voice", info);
+      if (modal.open) await media(true, input);
+    });
+  }
+  function candidate({file, url, seed, duration}, number, text, canDub) {
+    const row = element("div", "profile-row");
+    const title = tr("候选音色") + " " + number;
+    const audio = element("audio", "preview");
+    audio.controls = true;
+    audio.src = url;
+    audio.setAttribute("aria-label", title);
+    audio.onplay = () => {
+      for (const other of $("candidates").querySelectorAll("audio")) if (other !== audio) other.pause();
+    };
+    const buttons = element("div", "profile-actions");
+    if (duration >= 0.2 && duration <= 25) {
+      if (canDub) buttons.append(action("用此音色配音", () => useVoice("tts", file, text)));
+      else {
+        const setup = element("a", "secondary", "配音前请安装或启用音色克隆 →");
+        setup.href = "#tts";
+        buttons.append(setup);
+      }
+      if (!account.guest) buttons.append(action("保存音色", () => saveVoice(file, text)));
+    } else {
+      buttons.append(element("span", "hint", "请调整试听台词长度，生成 0.2–25 秒的录音后再保存或配音。"));
+    }
+    const link = element("a", "secondary", "另存 WAV");
+    link.href = url;
+    link.download = file.name;
+    buttons.append(link);
+    row.append(element("strong", "", title), element("span", "hint", "Seed " + seed), audio, buttons);
+    return row;
+  }
   async function media(voices, input) {
     const rows = await call(voices ? "voices" : "outputs");
     open(voices ? "音色库" : "我的作品", account.guest ?
@@ -192,6 +243,10 @@ function createProfile() {
       (voices ? "在音色克隆或转换中上传参考录音，点「保存音色」。" : "生成后，音频、分轨、乐谱和转录原稿会出现在这里。") :
       voices ? "个人音色仅自己可见。公开音色可供这台主机的所有用户试听和使用。" :
         "保存的是原始结果。修改过的文字和乐谱请在工具页另行导出。");
+    if (voices && !input) body.append(action("设计新音色", () => {
+      modal.close();
+      location.hash = "design";
+    }));
     for (const item of rows) {
       const {id, name, filename, owner, created} = item;
       const row = element("div", "profile-row");
@@ -216,17 +271,7 @@ function createProfile() {
         const use = async dest => {
           const data = await read();
           if (!modal.open || !row.isConnected) return;
-          if (group !== dest || $("tool").hidden) {
-            history.pushState(null, "", "#" + dest);
-            openLinkedGroup();
-          }
-          const target = $("in-reference");
-          if (!target || target.disabled || (input && input !== target)) throw Error(tr("请先选择已启用的模型。"));
-          assignFile(target, new File([data], name + ".wav", {type: "audio/wav"}));
-          if (dest === "tts") {
-            $("in-ref_text").value = item.transcript;
-          }
-          modal.close();
+          useVoice(dest, new File([data], name + ".wav", {type: "audio/wav"}), item.transcript, input);
         };
         if (input) buttons.append(action("使用", () => use(group)));
         else buttons.append(action("音色克隆", () => use("tts")), action("音色转换", () => use("voice")));
@@ -261,17 +306,9 @@ function createProfile() {
         $("error").textContent = tr("请先上传角色参考音频。");
         return;
       }
-      open("保存音色", "保存参考录音及当前逐字稿。默认仅自己可见，请确保有使用授权。");
-      form("保存音色", [["name", "音色名称", "text", 48]], async data => {
-        const info = new FormData();
-        info.set("reference", file);
-        info.set("name", data.name);
-        info.set("transcript", $("in-ref_text")?.value || "");
-        await call("save-voice", info);
-        if (modal.open) await media(true, input);
-      });
+      saveVoice(file, $("in-ref_text")?.value || "", input);
     }));
     box.append(buttons);
   }
-  return {settings: showSettings, reference};
+  return {settings: showSettings, reference, candidate};
 }

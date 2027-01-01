@@ -3,6 +3,7 @@ import sys
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from shutil import copyfile
+from unittest.mock import Mock, patch
 
 app = Path(__file__).resolve().parents[1]/'app'
 sys.path.insert(0,str(app))
@@ -13,7 +14,7 @@ class TestInputs(unittest.TestCase):
     def test_catalog(self):
         self.assertEqual(set(worker.CATALOG),{'f5','f5-ja','seed-v1','seed-v2','qwen-0.6B','qwen-1.7B',
                                              'qwen-0.6B-custom','qwen-1.7B-custom','ace-q4','ace-q8','sheetsage2','moss','bandit','roformer',
-                                             'denoise','isolate','restore'})
+                                             'denoise','isolate','restore','qwen-1.7B-design'})
         with self.assertRaises(worker.InputError):worker.validate({'model':'dots'})
 
     def test_preferences(self):
@@ -55,6 +56,31 @@ class TestInputs(unittest.TestCase):
             for invalid in (dict(speaker='invalid'), dict(text='  ')):
                 with self.assertRaises(worker.InputError):
                     worker.validate({**form, **invalid})
+
+    def test_voice_design(self):
+        form = dict(model="qwen-1.7B-design", text="欢迎收听晚间节目。", instruct="温暖低沉的女声")
+        p = worker.validate(form)
+        self.assertTrue(0 <= p["seed"] <= 2147483647)
+        self.assertEqual(worker.validate(dict(form, seed="0"))["seed"], 0)
+        with TemporaryDirectory() as tmp:
+            worker.prepare(Path(tmp), p)
+        for invalid in (dict(text=" "), dict(text="字"*161), dict(instruct=" "), dict(seed="-1")):
+            with self.assertRaises(worker.InputError):
+                worker.validate({**form, **invalid})
+
+    def test_design_uses_description_without_reference(self):
+        import inference
+        model, sf, transformers = Mock(), Mock(), Mock()
+        model.generate_voice_design.return_value = (["wave"], 24000)
+        params = worker.validate(dict(model="qwen-1.7B-design", text="你好", instruct="温暖的声音",
+                                      language="Chinese", seed="12", temperature="0.8"))
+        with patch.dict(sys.modules, soundfile=sf, transformers=transformers), \
+                patch.object(inference, "load_qwen", return_value=model):
+            inference.run_qwen(Path("job"), params)
+        transformers.set_seed.assert_called_once_with(12)
+        model.generate_voice_design.assert_called_once_with(text="你好", instruct="温暖的声音",
+                                                            language="Chinese", temperature=0.8)
+        sf.write.assert_called_once_with(Path("job/render.wav"), "wave", 24000)
 
     def test_music(self):
         for name in ("ace-q4", "ace-q8"):

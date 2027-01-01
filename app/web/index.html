@@ -103,6 +103,7 @@
         <div class="nav-caption">音频工具</div>
         <nav aria-label="工具">
           <a href="#speak"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h10M8 6v13M15 9h6m-3 0v10"/></svg>文字生成</a>
+          <a href="#design"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m4-10v8m4-4v2m4-7 1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/></svg>音色设计</a>
           <a href="#edit"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m4-15v10m4-5v3m4-5v2M11 21l1-4 7-7 3 3-7 7z"/></svg>局部改词</a>
           <a href="#voice"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></svg>音色转换</a>
           <a href="#tts"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 10v4m4-8v12m4-15v18m4-14v10m4-7v4"/></svg>音色克隆</a>
@@ -185,6 +186,7 @@
               <summary>使用教程</summary>
               <p class="hint">点击工具名称即可打开。提交任务后才加载模型，第一次请耐心等待。只处理有权使用的音频。</p>
               <a href="#speak"><strong>文字生成</strong><span>选择预设音色，输入台词即可朗读。第一次可以点「载入示例」。</span></a>
+              <a href="#design"><strong>音色设计</strong><span>描述想要的声音，写一两句试听台词。选中喜欢的候选就能配音，本机管理员和登录用户还可保存到音色库。</span></a>
               <a href="#edit"><strong>局部改词</strong><span>上传对白，边听边拖动两端选区。填写修改后的完整台词，尽量保持字数接近。</span></a>
               <a href="#voice"><strong>音色转换</strong><span>上传要保留台词的原声，再上传目标音色的参考录音。</span></a>
               <a href="#tts"><strong>音色克隆</strong><span>上传 5–15 秒单人录音，点「识别逐字稿」并核对，然后输入新台词。</span></a>
@@ -264,6 +266,11 @@
                 <p class="hint" id="score-summary" role="status"></p>
               </section>
               <div id="inputs"></div>
+              <div class="field" id="design-options" hidden>
+                <label class="label" for="design-count">候选数量</label>
+                <select id="design-count"><option>1</option><option>3</option><option>5</option></select>
+                <p class="hint">逐条生成，出来一条就能试听。重新生成会替换本页候选。</p>
+              </div>
               <details id="advanced">
                 <summary>高级参数</summary>
                 <div id="advanced-inputs"></div>
@@ -295,6 +302,7 @@
                 <div id="segments"></div>
               </div>
               <div id="tracks" hidden></div>
+              <div id="candidates" hidden></div>
               <audio id="result" controls preload="metadata" hidden></audio
               ><button id="compare" type="button" class="secondary" hidden>对比原声</button>
               <a id="download" class="secondary" hidden>另存 WAV</a>

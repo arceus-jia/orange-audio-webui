@@ -11,6 +11,18 @@ import library
 
 
 class ModelDownloadTest(unittest.TestCase):
+    def test_design_full_and_optional_install(self):
+        import download
+        key = "qwen-1.7B-design"
+        files = set(library.MODELS[key]["files"])
+        self.assertEqual(set(library.sources()[key]), files)
+        for preset in ("lite", "full", key):
+            with patch.object(sys, "argv", ["download.py", preset, "--accept-ace-license"]), \
+                    patch.object(download, "install") as install, patch("sys.stdout", io.StringIO()):
+                download.main()
+            selected = {call.args[0] for call in install.call_args_list}
+            self.assertEqual(files & selected, set() if preset == "lite" else files)
+
     def test_delete_preserves_other_models_and_user_files(self):
         for first, second in (("f5-ja", "f5"), ("f5", "f5-ja"), ("seed-v1", "seed-v2"), ("seed-v2", "seed-v1")):
             with self.subTest(model=first), TemporaryDirectory() as folder, patch.object(library, "ROOT", Path(folder)):

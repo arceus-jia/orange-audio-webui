@@ -6,6 +6,7 @@ const groups = {
   asr: ["语音转文字", "转录录音，校对说话人和文字，导出文稿或字幕。", "开始转录"],
   music: ["音乐创作", "从文字开始，或跟随参考歌曲的旋律重新编曲。", "生成音乐"],
   speak: ["文字生成", "输入台词，选择预设音色直接朗读，无需上传录音。", "生成语音"],
+  design: ["音色设计", "用文字描述一个新声音，试听后选它来读新的台词。", "生成候选音色"],
   edit: ["局部改词", "在已有对白中替换台词，保留角色的声音和上下文。", "生成改词音频"],
   voice: ["音色转换", "用 Seed-VC 替换已有对白的音色，保留原来的台词和节奏。", "转换音色"],
   tts: ["音色克隆 · Qwen", "上传角色参考音频，输入新台词，用同一音色重新配音。", "生成配音"],
@@ -103,6 +104,7 @@ $("settings-form").onsubmit = (event) => {
   updates.refresh();
   if (changed) {
     translatePage();
+    $("candidates").replaceChildren();
     {
       const advanced = $("advanced").open;
       const loop = $("clip-loop")?.checked;
@@ -882,6 +884,7 @@ function changeModel(next) {
   $("consent").hidden = !consent;
   $("no-model").hidden = available;
   $("example").hidden = $("generate").hidden = $("load-status").hidden = !model;
+  $("design-options").hidden = !model || group !== "design";
   $("advanced").hidden = !model || group === "asr" || group === "separate" || group === "repair";
   $("meta").textContent = tr(models[next].meta);
   $("intro").textContent = tr(models[next].intro);
@@ -910,7 +913,7 @@ function selectGroup(next) {
   $("clone-link").hidden = next !== "voice";
   const speech = next === "asr", split = next === "separate";
   $("workspace").classList.toggle("asr", speech || split);
-  $("audio-scope").hidden = speech || split;
+  $("audio-scope").hidden = speech || split || next === "design";
   $("form-heading").textContent = tr(speech ? "转录设置" : split ? "分离设置" : next === "repair" ? "修复设置" : "生成设置");
   $("result-heading").textContent = tr(speech ? "转录结果" : split ? "分轨试听" : "试听结果");
   $("example").disabled = speech && !!working.asr;
@@ -1010,6 +1013,10 @@ const trackLabels = {speech: "对白", music: "配乐", sfx: "音效", vocals: "
 function clearTask(key) {
   const task = tasks[key];
   if (task?.url) URL.revokeObjectURL(task.url);
+  if (task?.candidates) {
+    $("candidates").replaceChildren();
+    for (const item of task.candidates) URL.revokeObjectURL(item.url);
+  }
   if (task?.tracks) {
     URL.revokeObjectURL(task.zip);
     for (const track of task.tracks) URL.revokeObjectURL(track.url);
@@ -1068,6 +1075,26 @@ function renderTracks(task, state) {
   }
 }
 
+function renderDesign(task, state) {
+  const list = $("candidates");
+  $("design-count").disabled = !!working.design;
+  if (!task) return;
+  const {candidates, count, text} = task;
+  const canDub = Object.keys(models).some(id => models[id].group === "tts" && enabled(id));
+  if (list.dataset.canDub !== String(canDub)) {
+    list.dataset.canDub = canDub;
+    list.replaceChildren();
+  }
+  for (let i = list.childElementCount; i < candidates.length; i++)
+    list.append(profile.candidate(candidates[i], i + 1, text, canDub));
+  $("status").append(" · " + candidates.length + "/" + count);
+  if (state === "done") {
+    $("result-title").textContent = tr("候选音色");
+    $("result-note").textContent = tr(account.guest ? "访客结果仅在本页可用，关闭前请下载。" :
+      "喜欢的音色可以保存到音色库，方便以后配音。");
+    $("generate").textContent = tr("重新生成");
+  }
+}
 function renderResult() {
   updateRelease();
   const t = currentTask(),
@@ -1075,6 +1102,7 @@ function renderResult() {
   const scoreTask = group === "music" && working.score;
   $("model").disabled = false;
   $("tracks").hidden = true;
+  $("candidates").hidden = group !== "design";
   if (group !== "separate" || !model) $("tracks").replaceChildren();
   const transcribing = scoreTask && t.model === "sheetsage2";
   const progress = {
@@ -1124,6 +1152,7 @@ function renderResult() {
     } else if (state === "running") $("result-note").textContent = tr("正在修复人声，长录音需要更多时间。");
   }
   if (group === "separate" && model) renderTracks(t, state);
+  if (group === "design") renderDesign(t, state);
   if (group === "asr" && model) transcript.render(t, state);
   else $("transcript").hidden = true;
   if (t?.reused) $("result-note").append(" · " + tr("已复用模型"));
@@ -1170,6 +1199,20 @@ async function submit(task, body, headers = {}) {
     activeTask = null;
   }
 }
+async function generateCandidates(task, body) {
+  const seed = body.get("seed");
+  for (let i = 0; i < task.count; i++) {
+    if (seed !== "") body.set("seed", (Number(seed) + i) % 2147483648);
+    const res = await submit(task, body);
+    if (!res.ok) throw Error(await res.text());
+    const file = new File([await res.blob()], res.headers.get("X-Wav"), {type: "audio/wav"});
+    task.candidates.push({
+      file, url: URL.createObjectURL(file), seed: Number(res.headers.get("X-Seed")),
+      duration: Number(res.headers.get("X-Duration")),
+    });
+  }
+  task.state = "done";
+}
 $("form").onsubmit = async (e) => {
   e.preventDefault();
   const g = group, m = model;
@@ -1183,10 +1226,19 @@ $("form").onsubmit = async (e) => {
   if (g === "music") score.refresh();
   clearTask(g);
   tasks[g] = {state: "queued", model: m};
+  if (g === "design") {
+    tasks[g].count = Number($("design-count").value);
+    tasks[g].text = body.get("text").trim();
+    tasks[g].candidates = [];
+  }
   $("error").textContent = "";
   renderResult();
   queue = queue.then(async () => {
     try {
+      if (g === "design") {
+        await generateCandidates(tasks[g], body);
+        return;
+      }
       const res = await submit(tasks[g], body);
       if (!res.ok) throw Error(await res.text());
       if (g === "separate") {
@@ -1205,7 +1257,7 @@ $("form").onsubmit = async (e) => {
         seed: seed ? Number(seed) : null, reused: res.headers.get("X-Reused") === "1",
       };
     } catch (err) {
-      tasks[g] = {state: "error", model: m, error: err instanceof TypeError ? tr("请确认启动窗口仍在运行。") : err.message};
+      tasks[g] = {...tasks[g], state: "error", model: m, error: err instanceof TypeError ? tr("请确认启动窗口仍在运行。") : err.message};
     } finally {
       working[g] = false;
       if (group === g && g === "music") score.refresh();
@@ -1235,7 +1287,11 @@ $("example").onclick = async () => {
       if (model !== m) return;
       assignFile($("in-" + f.key), file);
     }
-    const demo = {
+    const demo = group === "design" ? {
+      instruct: tr("成年女声，音调偏低，带一点沙哑，语速舒缓，像在深夜电台里轻声讲故事。"),
+      text: tr("窗外的雨刚停，街灯在积水里一闪一闪。今晚，想和你分享一个关于夏天的故事。"),
+      language: "Auto",
+    } : {
       caption: "Warm jazz trio, clear piano melody, upright bass and soft brushed drums, relaxed mood, 85 BPM.",
       lyrics: "", duration_sec: "30",
       after: m === "f5-ja" ? "こんにちは、今日はいい天気ですね。" : "对，这就是我，万人敬仰的太白金星。",

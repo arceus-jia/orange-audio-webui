@@ -93,6 +93,7 @@ uv run --no-project --python 3.11 install.py
 | 工具 | 模型 ID | 建议显存 |
 | --- | --- | ---: |
 | 文字生成，9 种预设音色 | `qwen-0.6B-custom` / `qwen-1.7B-custom` | 6 / 8 GB |
+| 音色设计，用文字描述新声音 | `qwen-1.7B-design` | 8 GB |
 | 音色克隆，上传参考声音 | `qwen-0.6B` / `qwen-1.7B` | 6 / 8 GB |
 | 局部改词，试听后拖动选区 | `f5` 中英 / `f5-ja` 日语 | 4 GB |
 | 音色转换，保留原台词 | `seed-v1` / `seed-v2` | 4 / 6 GB |
@@ -152,7 +153,7 @@ python download.py moss
 
 ### 音乐创作
 
-基于 [ACE Music](https://acemusic.ai) v1 Flash 和 [SheetSage2](https://huggingface.co/m-a-p/SheetSage2)。请先阅读 [ACE 社区许可和可接受使用政策](licenses/ACE/LICENSE)，同意后再执行以下命令。也可将模型 ID 换成 `lite`、`full` 或 `all`，前两者与上面的整合包搭配相同，最后一个安装全部 17 个模型，含 MOSS 和分轨模型。
+基于 [ACE Music](https://acemusic.ai) v1 Flash 和 [SheetSage2](https://huggingface.co/m-a-p/SheetSage2)。请先阅读 [ACE 社区许可和可接受使用政策](licenses/ACE/LICENSE)，同意后再执行以下命令。也可将模型 ID 换成 `lite`、`full` 或 `all`。2.0 的 `lite` 延续上表轻量版，`full` 在上表完整版基础上增加音色设计，`all` 安装全部 18 个模型。
 
 ```sh
 python download.py ace-q4 sheetsage2 --accept-ace-license
@@ -191,6 +192,15 @@ python download.py ace-q4 sheetsage2 --accept-ace-license
 请在可信网络内使用，用防火墙限制来源。内置 HTTP 不加密，远程输入密码、传输录音请使用 HTTPS 反向代理或 SSH 隧道。所有账号共用模型和推理队列。若需额外限制音乐入口，可加 `--music-key-file cache/music.key`，文件内容为至少 24 位随机英文字母、数字、下划线或短横线。通过 `/#music/密钥` 打开，仅当前登录会话的这个标签页生效。
 
 忘记管理员密码时，在主机上关闭服务，运行 `python app/launch.py --reset-admin`，按提示输入两遍新密码。使用整合包的内置 Python 时可以双击 `重置管理员密码.bat`。
+
+## 音色设计
+
+2.0 新增 [Qwen3-TTS VoiceDesign 1.7B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign)（约 4.52 GB）。2.0 的 Windows Full 计划预装，Lite 和 Core 保留入口，可在「音色设计」或「模型管理」点「安装到本机」。源码用户也可以运行 `python download.py qwen-1.7B-design`。
+
+1. 打开「音色设计」，或在「音色库」点「设计新音色」。描述年龄、音高、音质和说话方式，再写一两句约 5–15 秒的试听台词。点「载入示例」可以先试一遍。
+2. 选 1、3 或 5 个候选。工作台逐条生成，完成一条即可试听和下载 WAV。默认每次随机生成，重新生成会替换本页候选。
+3. 点「用此音色配音」，试听录音和逐字稿会自动填入「音色克隆」。核对逐字稿，输入新台词再生成配音。这一步需要启用 Qwen Base 0.6B 或 1.7B，工作台按需切换模型。
+4. 本机管理员和已登录用户可点「保存音色」起名，之后从音色库复用。保存和配音支持最长 25 秒的试听录音。访客可以直接配音或下载，请在离开前保存喜欢的 WAV。
 
 ## 我的作品和音色库
 

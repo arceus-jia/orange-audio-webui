@@ -72,7 +72,9 @@ def run_qwen(job, p):
     model = load_qwen(p["model"])
     set_seed(p["seed"])
     options = dict(text=p["text"], language=p["language"], temperature=p["temperature"])
-    if "speaker" in p:
+    if p["model"] == "qwen-1.7B-design":
+        waves, sr = model.generate_voice_design(instruct=p["instruct"], **options)
+    elif "speaker" in p:
         waves, sr = model.generate_custom_voice(
             speaker=p["speaker"], instruct=p.get("instruct") or None, **options
         )

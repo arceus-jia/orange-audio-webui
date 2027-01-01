@@ -241,6 +241,88 @@
       }
     ]
   },
+  "qwen-1.7B-design": {
+    "group": "design",
+    "name": "Qwen3-TTS 1.7B VoiceDesign",
+    "meta": "用文字描述声音，无需参考录音",
+    "intro": "可以描述年龄、音高、音质和说话方式。先试一条，或一次生成多个候选来比较。",
+    "fields": [
+      {
+        "key": "instruct",
+        "label": "音色描述",
+        "type": "text",
+        "placeholder": "例如，成年女声，音调偏低，带一点沙哑，像在深夜电台里轻声讲故事。",
+        "hint": "",
+        "optional": false,
+        "advanced": false,
+        "default": ""
+      },
+      {
+        "key": "text",
+        "label": "试听台词",
+        "type": "text",
+        "placeholder": "写一两句让这个声音试读的话",
+        "hint": "建议读完约 5–15 秒。保存音色和配音要求录音不超过 25 秒。",
+        "optional": false,
+        "advanced": false,
+        "default": "",
+        "limit": 160
+      },
+      {
+        "key": "language",
+        "label": "语言",
+        "type": "select",
+        "options": [
+          [
+            "Auto",
+            "自动识别"
+          ],
+          [
+            "Chinese",
+            "中文"
+          ],
+          [
+            "English",
+            "英语"
+          ],
+          [
+            "Japanese",
+            "日语"
+          ],
+          [
+            "Korean",
+            "韩语"
+          ]
+        ],
+        "default": "Auto",
+        "hint": "中英混合台词可用自动识别。",
+        "advanced": false
+      },
+      {
+        "key": "temperature",
+        "label": "采样温度",
+        "type": "number",
+        "default": 0.9,
+        "min": 0.1,
+        "max": 1.5,
+        "step": 0.05,
+        "hint": "较低更稳定，较高产生更多语气变化。",
+        "advanced": true
+      },
+      {
+        "key": "seed",
+        "label": "随机种子",
+        "type": "number",
+        "default": "",
+        "min": 0,
+        "max": 2147483647,
+        "step": 1,
+        "hint": "留空时随机生成。填入种子可复现设置，多个候选会从这个数依次递增。",
+        "advanced": true,
+        "optional": true
+      }
+    ]
+  },
   "f5": {
     "group": "edit",
     "name": "F5-TTS（中英）",

@@ -14,7 +14,7 @@
 
 ## 安装时获取的组件和权重
 
-- [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) 使用 12 Hz 系列的 Base 和 CustomVoice，0.6B 及 1.7B 两档，见 [Apache-2.0](licenses/Apache-2.0.txt)。
+- [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) 使用 12 Hz 系列的 Base 和 CustomVoice（0.6B、1.7B）及 [VoiceDesign 1.7B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign)，见 [Apache-2.0](licenses/Apache-2.0.txt)。
 - [F5-TTS 中英模型](https://huggingface.co/SWivid/F5-TTS) 采用 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)。[日语模型](https://huggingface.co/Jmica/F5TTS) 采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，下载后将 JA_21999120 的 EMA 权重转换为 safetensors，保留相同许可。声码器使用 [Vocos](https://huggingface.co/charactr/vocos-mel-24khz)。
 - 变声使用 [Seed-VC](https://huggingface.co/Plachta/Seed-VC)、[ASTRAL-quantization](https://huggingface.co/Plachta/ASTRAL-quantization)、[CAM++](https://huggingface.co/funasr/campplus)、[HuBERT](https://huggingface.co/facebook/hubert-large-ll60k)、[Whisper](https://huggingface.co/openai/whisper-small) 和 [BigVGAN](https://huggingface.co/nvidia/bigvgan_v2_22khz_80band_256x)。
 - 音乐创作基于 [ACE Music](https://acemusic.ai) v1 Flash。[GGUF 权重](https://huggingface.co/audio-cpp/ACE-Music-V1-Flash-GGUF) 由 audio.cpp 团队转换，见 [NOTICE](licenses/ACE/NOTICE) 和 [社区许可及可接受使用政策](licenses/ACE/LICENSE)。推理使用 [audio.cpp v0.9.9](https://github.com/0xShug0/audio.cpp/releases/tag/v0.9.9)，见 [许可](licenses/audio.cpp.txt)。
