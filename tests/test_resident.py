@@ -20,7 +20,7 @@ sys.path.insert(0, sys.argv[1])
 from resident import serve
 def execute(job):
     if (job / 'fail').exists():
-        raise RuntimeError('failed')
+        raise RuntimeError((job / 'fail').read_text())
     return {'pid': os.getpid()}
 serve(execute, Path(sys.argv[2]) / "last-job.log")
 """, str(Path(resident.__file__).parent), logs.name]
@@ -29,7 +29,7 @@ serve(execute, Path(sys.argv[2]) / "last-job.log")
         with tempfile.TemporaryDirectory() as tmp:
             job = Path(tmp)
             if fail:
-                (job / "fail").touch()
+                (job / "fail").write_text(fail if isinstance(fail, str) else "failed")
             return self.gpu.run(job, {"model": model, "after": text}, self.cmd)
 
     def test_sheet_releases_before_music(self):
@@ -73,8 +73,15 @@ serve(execute, Path(sys.argv[2]) / "last-job.log")
         self.gpu.timer.join(timeout=6)
         self.assertIsNone(self.gpu.proc)
 
+    def test_memory_errors_release_model_and_explain_recovery(self):
+        for reason in ("CUDA out of memory", "SheetSage2 encoder backend buffer allocation failed",
+                       "cannot reserve graph activation workspace"):
+            with self.subTest(reason=reason):
+                self.assertIn("显存不足", self.generate(fail=reason)["error"])
+                self.assertIsNone(self.gpu.proc)
+
     def test_error_discards_worker_and_next_call_recovers(self):
-        self.assertIn("error", self.generate(fail=True))
+        self.assertEqual(self.generate(fail=True)["error"], "加载或运行失败。")
         self.assertIsNone(self.gpu.proc)
         self.assertFalse(self.generate()["reused"])
         self.gpu.proc.kill()

@@ -21,7 +21,7 @@ const updates = (() => {
       && r.changelog.every(line => typeof line === "string");
   }
   function render() {
-    const available = windowsVersion && release && newer(release.version, windowsVersion);
+    const available = !failed && windowsVersion && release && newer(release.version, windowsVersion);
     about.classList.toggle("update-available", Boolean(available));
     notes.replaceChildren();
     notes.hidden = true;
@@ -29,7 +29,8 @@ const updates = (() => {
     else if (failed) state.textContent = tr("暂时无法检查更新，可直接打开网盘查看。工作台可照常使用。");
     else if (!release) state.textContent = "";
     else {
-      state.textContent = tr("Windows 整合包") + " v" + release.version;
+      const displayVersion = windowsVersion && !available ? windowsVersion : release.version;
+      state.textContent = tr("Windows 整合包") + " v" + displayVersion;
       if (available) {
         state.textContent += " · " + tr(release.patch_from.includes(windowsVersion)
           ? "有新版本，可下载对应补丁升级。" : "有新版本，请查看网盘升级说明。");

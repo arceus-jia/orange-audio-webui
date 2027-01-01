@@ -2,20 +2,20 @@
 
 在浏览器里配音、改词、换声、转录、修复人声、分离音轨和创作音乐。模型在自己的 NVIDIA 显卡上运行，界面支持中文和英文。只下载要用的模型，切换标签页不会触发加载。
 
-2.0 在开发中，Windows 下载和升级说明仍适用于已发布的 1.3。首次使用或从 1.x 升级后，个人模式默认只在本机运行，打开即可使用。想让朋友一起用，请看[共享与账号](#共享与账号)。
+2.0 新增[音色设计](#音色设计)、个人音色库、作品记录和账号管理。首次使用或从 1.x 升级后，个人模式默认只在本机运行，打开即可使用。想让朋友一起用，请看[共享与账号](#共享与账号)。
 
 **Windows 10 / 11 想解压即用？** [百度网盘](https://pan.baidu.com/s/1o7-fcb750WaOmq2PRvFwfw?pwd=k9j2) · [夸克网盘](https://pan.quark.cn/s/c7f9f330d854)
 
-**已装 1.2 的用户只需下载 [升级补丁](#如何升级-windows-整合包)。** 解压覆盖后，在「模型管理」按需安装新模型。已有模型保留。
+**已装旧版的用户**可在网盘「04_升级补丁」找到与当前版本对应的[升级补丁](#如何升级-windows-整合包)。例如从 1.3 升级到 2.0 时选 `1.3_to_2.0`，请以网盘实际提供的版本为准。补丁保留已有模型。升级后可以在「模型管理」添加新模型。
 
 整合包和 GitHub 源码分开发布。到「关于与教程」点「检查更新」，或直接打开上方网盘原分享链接查看 `00_下载说明.txt`。Windows 整合包默认每天在后台查询一次 `windows-release.json`，可在设置里关闭。查询只读取版本信息，不发送音频或台词，不自动下载或安装。断网时可以继续使用已安装的模型。源码版支持手动查看整合包版本。
 
 第一次用推荐轻量版。在「02_整合包」里选 `lite` 或 `full`，只下载对应版本。单个 ZIP 直接解压，分卷请全部下载到同一文件夹，用 7-Zip 解压 `.zip.001`。双击 `启动.bat`。
 
-| 1.3 版本 | 预装模型 |
+| Windows 版本 | 预装模型 |
 | --- | --- |
 | Lite 轻量版 | 千问 0.6B 配音和克隆、F5 中英、Seed-VC v1、ACE Q4、自动扒谱、MOSS 语音转文字、影视三轨、录音降噪 |
-| Full 完整版 | 千问两档配音和克隆、F5 中英及日语、Seed-VC v1 和 v2、ACE Q8、自动扒谱、MOSS 语音转文字、影视三轨、录音降噪、前景人声提取和高频修复。Q4 可另下 |
+| Full 完整版 | 千问两档配音和克隆、音色设计（2.0 起）、F5 中英及日语、Seed-VC v1 和 v2、ACE Q8、自动扒谱、MOSS 语音转文字、影视三轨、录音降噪、前景人声提取和高频修复。Q4 可另下 |
 | Core 纯净版 | 仅程序和运行环境，模型自选 |
 
 歌曲六轨需要单独安装。在「声音分离」选择「歌曲六轨」，点「安装到本机」，等待下载和校验完成。也可手动下载 `bs-roformer-sw-q8_0.gguf`，放入 `models/roformer/` 后重新扫描并校验。使用前请查看[模型许可说明](NOTICE.md)。
@@ -106,7 +106,7 @@ uv run --no-project --python 3.11 install.py
 | 歌曲分成人声、鼓、贝斯、吉他、钢琴和其他 | `roformer` | 6 GB 起 |
 | 从歌曲自动扒谱 | `sheetsage2` | 10 GB |
 
-显存需求随音频时长和其他程序变化。日语 F5 首次下载需要临时保存约 5.4 GB 的原始检查点，导出推理权重后自动清理。
+显存需求随音频时长和其他程序变化。扒谱或生成音乐时如果提示显存不足，请先关闭其他占用显卡的程序，再试较短的片段。生成音乐还可以从 Q8 换成 Q4。日语 F5 首次下载需要临时保存约 5.4 GB 的原始检查点，导出推理权重后自动清理。
 
 ```sh
 python download.py
@@ -153,7 +153,7 @@ python download.py moss
 
 ### 音乐创作
 
-基于 [ACE Music](https://acemusic.ai) v1 Flash 和 [SheetSage2](https://huggingface.co/m-a-p/SheetSage2)。请先阅读 [ACE 社区许可和可接受使用政策](licenses/ACE/LICENSE)，同意后再执行以下命令。也可将模型 ID 换成 `lite`、`full` 或 `all`。2.0 的 `lite` 延续上表轻量版，`full` 在上表完整版基础上增加音色设计，`all` 安装全部 18 个模型。
+基于 [ACE Music](https://acemusic.ai) v1 Flash 和 [SheetSage2](https://huggingface.co/m-a-p/SheetSage2)。请先阅读 [ACE 社区许可和可接受使用政策](licenses/ACE/LICENSE)，同意后再执行以下命令。也可将模型 ID 换成 `lite`、`full` 或 `all`。2.0 的 `lite` 安装 9 款，`full` 安装 16 款，`all` 安装全部 18 个模型。
 
 ```sh
 python download.py ace-q4 sheetsage2 --accept-ace-license
@@ -195,7 +195,7 @@ python download.py ace-q4 sheetsage2 --accept-ace-license
 
 ## 音色设计
 
-2.0 新增 [Qwen3-TTS VoiceDesign 1.7B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign)（约 4.52 GB）。2.0 的 Windows Full 计划预装，Lite 和 Core 保留入口，可在「音色设计」或「模型管理」点「安装到本机」。源码用户也可以运行 `python download.py qwen-1.7B-design`。
+2.0 新增 [Qwen3-TTS VoiceDesign 1.7B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign)（约 4.52 GB）。2.0 的 Windows Full 预装，Lite、Core 和补丁用户可在「音色设计」或「模型管理」点「安装到本机」。源码用户也可以运行 `python download.py qwen-1.7B-design`。
 
 1. 打开「音色设计」，或在「音色库」点「设计新音色」。描述年龄、音高、音质和说话方式，再写一两句约 5–15 秒的试听台词。点「载入示例」可以先试一遍。
 2. 选 1、3 或 5 个候选。工作台逐条生成，完成一条即可试听和下载 WAV。默认每次随机生成，重新生成会替换本页候选。
@@ -209,6 +209,8 @@ python download.py ace-q4 sheetsage2 --accept-ace-license
 - 本机免登录管理员的输出仍保存在 `output/`。登录后生成的作品和每个账号的音色保存在 `data/users/` 下。请定期清理不再需要的作品。删除作品会删除对应文件，删除账号会一起删除该用户的音色和作品。只想暂停访问可选择「停用」。
 
 ## 更新和排查
+
+- 整合包检查更新时，如果远端版本低于本机版本，页面会显示本机版本和「未发现更新版本」。检查失败时可继续使用本地模型，手动重试或查看网盘说明。
 
 - 可选版本源（2.0）　管理员可在项目根目录创建 `update-source.txt`，写入一行完整的 HTTPS 地址，例如 `https://updates.example.org/windows-release.json`。该地址会提供给浏览器，须允许跨域读取公开的版本文件。第一次请求超时（3 秒）、返回错误或格式不符会自动改查 GitHub。未配置时直接查 GitHub。检查失败不影响推理。
 

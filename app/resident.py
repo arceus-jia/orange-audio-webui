@@ -138,7 +138,9 @@ def serve(execute, log_path=None):
         except Exception as exc:
             traceback.print_exc()
             result = {"error": "加载或运行失败。"}
-            if "out of memory" in str(exc).lower():
+            reason = str(exc).lower()
+            if any(msg in reason for msg in ("out of memory", "backend buffer allocation failed",
+                                             "cannot reserve graph activation workspace")):
                 result["error"] = "显存不足，请关闭其他占用显卡的软件或缩短素材。"
         sys.stdout.flush()
         sys.stderr.flush()
