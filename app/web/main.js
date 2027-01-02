@@ -930,7 +930,8 @@ function changeModel(next) {
 }
 function selectGroup(next) {
   const preferred = group === next && $("model").value ? $("model").value :
-    enabled(selected[next]) ? selected[next] : "";
+    enabled(selected[next]) ? selected[next] :
+    next === "music" && gpu.memory >= 12 && enabled("ace-q8") ? "ace-q8" : "";
   group = next;
   $("clone-link").hidden = next !== "voice";
   const speech = next === "asr", split = next === "separate";
@@ -1384,7 +1385,6 @@ if (gpu.memory && gpu.memory <= 8) {
   selected.speak = "qwen-0.6B-custom";
   selected.tts = "qwen-0.6B";
 }
-if (gpu.memory >= 12) selected.music = "ace-q8";
 const profile = createProfile();
 restoreModels();
 translatePage();

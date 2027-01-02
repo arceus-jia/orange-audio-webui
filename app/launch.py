@@ -357,6 +357,14 @@ class Page(BaseHTTPRequestHandler):
             data = preferences(self.payload())
             if uid != 1:
                 data.pop("idle")
+            elif not research:
+                # The LAN owner page cannot see or edit the personal research switch.
+                previous = preferences(json.loads(user["prefs"]))
+                data["disabled"] = [k for k in data["disabled"] if k != "groovamusic"]
+                if "groovamusic" in previous["disabled"]:
+                    data["disabled"].append("groovamusic")
+                if data["remember"] and previous["selected"].get("music") == "groovamusic":
+                    data["selected"].setdefault("music", "groovamusic")
             store.save_prefs(uid, data)
             if uid == 1:
                 GPU.set_idle(data["idle"] * 60)

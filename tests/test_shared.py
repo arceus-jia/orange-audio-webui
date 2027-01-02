@@ -134,6 +134,26 @@ class SharedTest(unittest.TestCase):
         self.assertFalse((self.root / "data/users").exists())
         self.assertEqual(self.store.items(1, "outputs"), [])
 
+    def test_hidden_research_preferences_survive_lan_toggle(self):
+        self.server.forced = False
+        self.store.login_policy(False)
+        self.server.shared = False
+        host = f"127.0.0.1:{self.server.server_port}"
+        headers = {"Host": host, "Origin": "http://" + host, "X-Page": "local"}
+        save = {**headers, "X-Workbench": "settings"}
+        settings = dict(disabled=["seed-v1", "groovamusic"], selected={"music": "groovamusic"})
+        self.assertEqual(self.request(save, json.dumps(settings))[0], 200)
+        self.server.shared = True
+        visible = json.loads(self.request(headers, method="GET")[1])["settings"]
+        self.assertEqual(visible["disabled"], ["seed-v1"])
+        self.assertNotIn("music", visible["selected"])
+        self.assertEqual(self.request(save, json.dumps({**visible, "language": "en"}))[0], 200)
+        self.server.shared = False
+        restored = json.loads(self.request(headers, method="GET")[1])["settings"]
+        self.assertEqual(restored["language"], "en")
+        self.assertEqual(restored["disabled"], settings["disabled"])
+        self.assertEqual(restored["selected"], settings["selected"])
+
     def test_research_personal_and_shared(self):
         key = "groovamusic"
         self.server.config["sources"] = launch.library.sources()
