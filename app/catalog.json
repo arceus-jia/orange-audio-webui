@@ -1173,7 +1173,7 @@
         "label": "音乐描述（建议用英文）",
         "type": "text",
         "placeholder": "Mellow jazz trio, warm piano melody, upright bass and soft brushed drums.",
-        "hint": "描述风格、配器和人声。仅支持直接生成，不接收参考音频或外部乐谱。",
+        "hint": "描述风格、配器和人声。GroovaMusic 不接收参考音乐或外部乐谱。想沿用已有旋律，请切到 ACE 的「Cover 翻唱」。",
         "default": "",
         "optional": false,
         "advanced": false

@@ -1068,11 +1068,17 @@ nav .update-available::after {
 #candidates a { margin: 0; }
 #candidates .hint { font-size: 13px; color: var(--muted); }
 #candidates strong { margin-right: 10px; }
-#profile {
+#profile, #whats-new {
   max-height: 82dvh; width: min(530px, calc(100% - 24px)); padding: 0 20px 22px;
   color: var(--ink); border-radius: 14px; border: 1px solid var(--line); overflow-wrap: anywhere;
 }
-#profile::backdrop { background: #2d1a0b5c; }
+#profile::backdrop, #whats-new::backdrop { background: #2d1a0b5c; }
+.news-heading { display: flex; align-items: center; gap: 10px; padding: 22px 0 16px; border-bottom: 1px solid var(--line); }
+.news-heading h2 { font-size: 21px; margin: 0; }
+.news-heading b { color: var(--accent); background: #fff1e5; padding: 4px 9px; border-radius: 12px; font-size: 13px; }
+#whats-new dt { font-weight: 650; margin: 15px 0 4px; }
+#whats-new dd { font-size: 14px; line-height: 1.6; margin: 0; color: var(--muted); }
+#show-news { padding: 4px 9px; font-size: 13px; }
 .profile-head { position: sticky; top: 0; background: white; padding: 16px 0; border-bottom: 1px solid var(--line); z-index: 1; }
 .profile-head h2 { margin: 0; font-size: 20px; }
 .profile-row { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 16px; }

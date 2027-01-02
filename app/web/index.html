@@ -21,6 +21,27 @@
         <span id="release-note" role="status"></span>
       </div>
     </header>
+    <dialog id="whats-new" data-version="__VERSION__" aria-labelledby="news-title">
+      <div class="news-heading">
+        <img class="avatar" src="/avatar.jpg" alt="" width="44" height="44" />
+        <h2 id="news-title">本版更新</h2>
+        <b>v__VERSION__</b>
+      </div>
+      <dl>
+        <dt>音色设计</dt>
+        <dd>写下声音特点，试听多个候选，选一个配音或存进音色库。</dd>
+        <dt>账号与作品</dt>
+        <dd>每个账号都有自己的音色库、作品和偏好。普通账号由管理员创建。</dd>
+        <div id="news-owner" hidden>
+          <dt>两种启动方式</dt>
+          <dd>自己用选「启动.bat」，无需登录。多设备使用选「启动服务.bat」，所有人都要登录。</dd>
+        </div>
+        <div id="news-research" hidden></div>
+      </dl>
+      <form method="dialog" class="settings-actions">
+        <button class="primary" autofocus>知道了</button>
+      </form>
+    </dialog>
     <dialog id="preferences" aria-labelledby="settings-title">
       <form id="settings-form">
         <div class="settings-actions"><h2 id="settings-title">系统设置</h2>
@@ -29,22 +50,11 @@
           <strong id="identity"></strong>
           <p id="mode-hint" class="hint"></p>
           <div class="profile-actions">
-            <button type="button" class="secondary" id="sign-in" hidden>登录</button>
             <button type="button" class="secondary" id="users">用户管理</button>
             <button type="button" class="secondary" id="change-password">修改密码</button>
             <button type="button" class="secondary" id="logout">退出登录</button>
           </div>
         </section>
-        <div id="access-controls" hidden>
-          <label class="setting" for="sharing">
-            <span>允许局域网访问<small id="network-note"></small></span>
-            <input type="checkbox" role="switch" id="sharing" />
-          </label>
-          <label class="setting" for="require-login">
-            <span>要求账号登录<small>开启后，本机和其他设备都需要登录。</small></span>
-            <input type="checkbox" role="switch" id="require-login" />
-          </label>
-        </div>
         <label class="setting" for="language">
           <span>界面语言</span>
           <select id="language"><option value="zh">简体中文</option><option value="en">English</option></select>
@@ -126,6 +136,7 @@
               <h2 class="guide-title">关于与使用教程</h2>
               <div class="guide-meta">
                 <p><span>当前运行版本</span> · __VERSION__</p>
+                <button type="button" class="secondary" id="show-news" aria-haspopup="dialog">本版更新</button>
                 <a class="guide-author" href="https://space.bilibili.com/107630236" target="_blank" rel="noopener noreferrer">Bilibili @杀个橙子</a>
               </div>
             </div>
@@ -177,9 +188,9 @@
               <button class="secondary manage" type="button">模型管理</button>
             </details>
             <details>
-              <summary>个人使用与共享</summary>
-              <p class="hint">自己用时直接启动即可。在「设置」中打开「允许局域网访问」并重启，朋友就能通过主机的局域网 IP 和端口使用。若要限制访问，打开「要求账号登录」，用 admin 在「用户管理」中创建账号。</p>
-              <p class="hint">访客可直接使用工具和公开音色，请在离开页面前下载结果。有账号时可从「设置」登录。</p>
+              <summary>本机模式与服务模式</summary>
+              <p class="hint">「启动.bat」只在本机运行，打开就能用。想从手机或其他电脑访问，先关闭原窗口，再双击「启动服务.bat」。</p>
+              <p class="hint">服务模式首次启动时，机主从 data/setup-code.txt 复制一次性设置码，在网页为 admin 设置密码。登录后到「设置 → 用户管理」创建账号。所有设备都需要登录。</p>
               <p class="hint">本机管理员和已登录用户可在「我的作品」回听和下载。音色克隆或转换时，上传获授权的参考录音，点「保存音色」。在「音色库」中可再次使用，只有管理员可以把自己的音色设为公开。</p>
             </details>
             <details class="guide-list">

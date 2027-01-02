@@ -3,8 +3,6 @@ const $ = id => document.getElementById(id);
 const setup = document.body.dataset.setup === "yes";
 const error = document.querySelector('[role="alert"]');
 let en = false;
-$("back-to-guest").hidden = document.body.dataset.optional !== "yes";
-$("back-to-guest").href = "/" + location.hash;
 if (setup) {
   $("name").value = "admin";
   $("name").readOnly = true;
@@ -19,7 +17,6 @@ function language() {
   document.documentElement.lang = en ? "en" : "zh-CN";
   const label = (id, zh, english) => $(id).textContent = en ? english : zh;
   error.textContent = "";
-  label("back-to-guest", "返回工作台", "Back to workbench");
   label("switch-language", "English", "简体中文");
   label("name-label", "用户名", "Username");
   if (setup) {
@@ -31,7 +28,7 @@ function language() {
     label("login", "创建密码并登录", "Set password and sign in");
   } else {
     label("welcome", "登录工作台", "Sign in");
-    label("instruction", "请使用管理员为你创建的账号。", "Use the account your administrator created for you.");
+    label("instruction", "服务模式需要登录。机主请使用 admin，其他用户请联系管理员获取账号。", "Sign in to use the service. Owners use admin. Ask the administrator for a user account.");
     label("password-label", "密码", "Password");
     label("login", "登录", "Sign in");
   }

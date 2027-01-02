@@ -2,6 +2,28 @@
 
 // The Windows release is published separately from the source tree.
 const updates = (() => {
+  const news = $("whats-new");
+  const showResearch = Boolean(models.groovamusic);
+  function showNews() {
+    $("news-owner").hidden = !account.admin;
+    if (showResearch) {
+      $("news-research").hidden = false;
+      $("news-research").replaceChildren(element("dt", "", "GroovaMusic · 研究评测"),
+        element("dd", "", "仅限本人非商业学术研究。在「音乐创作」确认许可后从官方来源安装。服务模式仅 admin 可用。"));
+    }
+    news.showModal();
+    news.scrollTop = 0;
+  }
+  $("show-news").onclick = showNews;
+  // The installed version's notes work offline and never depend on a remote announcement.
+  const seen = "orange-news-" + news.dataset.version;
+  try {
+    if (!localStorage.getItem(seen)) {
+      localStorage.setItem(seen, "1");
+      showNews();
+    }
+  } catch {} // Browser storage disabled. The notes remain available from About.
+
   const url = "https://api.github.com/repos/arceus-jia/orange-audio-webui/contents/windows-release.json?ref=main";
   const button = $("check-updates"), state = $("update-state"), notes = $("update-notes");
   const about = document.querySelector('nav a[href="#about"]');
@@ -37,6 +59,7 @@ const updates = (() => {
       } else if (windowsVersion) state.textContent += " · " + tr("未发现更新版本。");
       if (available || !windowsVersion) {
         for (const line of release.changelog) {
+          if (!showResearch && line.includes("GroovaMusic")) continue;
           const item = document.createElement("li");
           item.textContent = line;
           notes.append(item);

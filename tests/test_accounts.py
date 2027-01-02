@@ -17,60 +17,28 @@ class AccountTest(unittest.TestCase):
         self.root = Path(tmp.name)
         self.store = Accounts(self.root, launch.preferences({"language": "en"}))
 
-    def test_legacy_import_and_sharing_survive_restart(self):
-        self.assertFalse(self.store.shared())
+    def test_modes_preserve_accounts_and_ignore_legacy_startup_flags(self):
         self.assertEqual(json.loads(self.store.user(1)["prefs"])["language"], "en")
-        with self.assertRaises(ValueError):
-            self.store.login_policy(True, "short")
-        self.assertFalse(self.store.shared())
-        self.store.sharing(True)
-        self.store.login_policy(True, "sample password")
+        with self.store.db() as db:
+            db.execute("CREATE TABLE startup (shared INTEGER, require_login INTEGER)")
+            db.execute("INSERT INTO startup VALUES (1, 0)")
+        self.store.start_setup(True)
+        self.assertTrue(self.store.code_file.exists())
+        self.store.start_setup(False)
+        self.assertFalse(self.store.code_file.exists())
+        self.store.password(1, "sample password")
         self.store.save_prefs(1, {"language": "zh"})
-        restarted = Accounts(self.root, {"language": "en"})
-        self.assertTrue(restarted.shared())
+        self.store.manage("create-user", dict(name="someone", password="example user"))
+        token = self.store.login(dict(name="someone", password="example user"), "local")
+        restarted = Accounts(self.root, {})
+        restarted.start_setup(False)
+        self.assertIsNone(restarted.session(token))
         self.assertEqual(json.loads(restarted.user(1)["prefs"])["language"], "zh")
         self.assertNotIn(b"sample password", (self.root / "data/orange.db").read_bytes())
-        token = restarted.login(dict(name="admin", password="sample password"), "local")
-        restarted.manage("create-user", dict(name="someone", password="example user"))
-        visitor = restarted.login(dict(name="someone", password="example user"), "local")
-        restarted.sharing(False)
-        restarted.login_policy(False)
-        self.assertIsNotNone(restarted.session(visitor))
-        restarted.start_setup(False)
-        self.assertIsNone(restarted.session(visitor))
-        self.assertIsNone(restarted.session(token))
-        restarted.sharing(True)
-        restarted.login_policy(True, "ignored value")
+        restarted.start_setup(True)
+        self.assertIsNone(restarted.code)
         self.assertTrue(restarted.login(dict(name="admin", password="sample password"), "local"))
-
-    def test_network_password_and_login_are_independent(self):
-        self.assertFalse(self.store.requires_login())
-        self.store.sharing(True)
-        self.assertFalse(self.store.requires_login())
-        self.store.start_setup(True)
-        self.assertIsNotNone(self.store.code)
-        self.store.login_policy(None, "first test password")
-        self.assertFalse(self.store.code_file.exists())
-        self.assertIsNone(self.store.code)
-        self.assertFalse(self.store.requires_login())
-        self.store.login_policy(True)
-        self.store.sharing(False)
-        restarted = Accounts(self.root, {})
-        self.assertTrue(restarted.requires_login())
-        self.assertFalse(restarted.shared())
-        restarted.start_setup(False)
-        self.assertTrue(restarted.login(dict(name="admin", password="first test password"), "local"))
-
-    def test_old_account_database_preserves_login(self):
-        self.store.login_policy(None, "old password")
-        with self.store.db() as db:
-            db.execute("DROP TABLE startup")
-            db.execute("CREATE TABLE startup (shared INTEGER)")
-            db.execute("INSERT INTO startup VALUES(0)")
-        restarted = Accounts(self.root, {})
-        self.assertTrue(restarted.requires_login())
-        restarted.login_policy(False)
-        self.assertFalse(Accounts(self.root, {}).requires_login())
+        self.assertTrue(restarted.login(dict(name="someone", password="example user"), "local"))
 
     def test_headless_setup_is_one_time_and_bound_to_host_code(self):
         self.store.start_setup(True)
@@ -92,8 +60,7 @@ class AccountTest(unittest.TestCase):
         self.assertTrue(restarted.login(dict(name="admin", password="sample password"), "local"))
 
     def test_reset_before_gpu_probe_and_expiry(self):
-        self.store.sharing(True)
-        self.store.login_policy(True, "sample password")
+        self.store.password(1, "sample password")
         token = self.store.login(dict(name="admin", password="sample password"), "local")
         with patch("accounts.time.time", return_value=10**10):
             self.assertIsNone(self.store.session(token))

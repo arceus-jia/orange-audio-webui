@@ -19,13 +19,6 @@ const drafts = {},
 let {account, pageId, updateSource, models, sources, installable, manageModels, gpu, settings, inventory, shared, privateMusic, windowsVersion} = JSON.parse($("config").textContent);
 const musicStorage = "orange-music-" + pageId;
 let musicKey = "";
-if (account.guest) {
-  $("history").hidden = true;
-  try {
-    const saved = JSON.parse(localStorage.getItem("orange-guest-settings"));
-    if (saved && Array.isArray(saved.disabled)) Object.assign(settings, saved);
-  } catch {}
-}
 $("idle").closest("label").hidden = $("release").hidden = !account.admin;
 $("folder").hidden = shared;
 async function workbenchRequest(headers, body = "") {
@@ -68,10 +61,6 @@ function restoreModels() {
 async function saveSettings() {
   const data = JSON.stringify({...settings, selected: settings.remember ? selected : {}});
   try {
-    if (account.guest) {
-      localStorage.setItem("orange-guest-settings", data);
-      return true;
-    }
     const res = await workbenchRequest({"X-Workbench": "settings"}, data);
     if (!res.ok) throw Error();
     return true;
@@ -1055,7 +1044,6 @@ async function readTracks(res) {
   return data;
 }
 function savedResult(filename) {
-  if (account.guest) return tr("访客结果仅在本页可用，关闭前请下载。");
   return shared ? tr("已保存到「我的作品」") : tr("已保存至") + " output/" + filename;
 }
 function renderTracks(task, state) {
@@ -1112,8 +1100,7 @@ function renderDesign(task, state) {
   $("status").append(" · " + candidates.length + "/" + count);
   if (state === "done") {
     $("result-title").textContent = tr("候选音色");
-    $("result-note").textContent = tr(account.guest ? "访客结果仅在本页可用，关闭前请下载。" :
-      "喜欢的音色可以保存到音色库，方便以后配音。");
+    $("result-note").textContent = tr("喜欢的音色可以保存到音色库，方便以后配音。");
     $("generate").textContent = tr("重新生成");
   }
 }
@@ -1162,7 +1149,7 @@ function renderResult() {
       ? `WAV · ${rate} · ${t.duration} ${tr("秒")}${t.elapsed != null ? " · " + tr("耗时") + " " + t.elapsed + " " + tr("秒") : ""}`
       : "",
     error: message(t?.error) || tr("请重试。"),
-    idle: tr(account.guest ? "访客结果仅在本页可用，关闭前请下载。" : shared ? "生成后可以试听，也可以在「我的作品」中找到。" : "生成后可在这里试听，WAV 会自动保存在 output 文件夹。"),
+    idle: tr(shared ? "生成后可以试听，也可以在「我的作品」中找到。" : "生成后可在这里试听，WAV 会自动保存在 output 文件夹。"),
   }[state];
   document.querySelector(".monitor").hidden = !model && (state === "idle" || group === "separate" || group === "asr" || group === "repair");
   if (group === "repair" && model) {
@@ -1214,7 +1201,6 @@ async function submit(task, body, headers = {}) {
   const timer = setInterval(checkModel, 500);
   try {
     if (musicKey) headers["X-Music-Key"] = musicKey;
-    if (shared && settings.aceTerms) headers["X-ACE-Terms"] = "accepted";
     if (task.model === "groovamusic" && researchAccepted) headers["X-Groova-Research"] = "accepted";
     return await workbenchRequest(headers, body);
   } finally {
