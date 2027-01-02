@@ -1161,5 +1161,87 @@
         "hint": "最长 5 分钟，小于 48 MB。支持音频或带声音的 MP4，输出 48 kHz 单声道 WAV。"
       }
     ]
+  },
+  "groovamusic": {
+    "group": "music",
+    "name": "GroovaMusic · 研究评测",
+    "meta": "48 kHz 立体声 · 建议 12 GB 显存",
+    "intro": "仅供非商业学术研究。支持中英文歌词，留空可测试纯音乐。",
+    "fields": [
+      {
+        "key": "caption",
+        "label": "音乐描述（建议用英文）",
+        "type": "text",
+        "placeholder": "Mellow jazz trio, warm piano melody, upright bass and soft brushed drums.",
+        "hint": "描述风格、配器和人声。仅支持直接生成，不接收参考音频或外部乐谱。",
+        "default": "",
+        "optional": false,
+        "advanced": false
+      },
+      {
+        "key": "lyrics",
+        "label": "歌词（可选）",
+        "type": "text",
+        "placeholder": "留空生成纯音乐",
+        "hint": "可用 [Verse] 和 [Chorus] 标记主歌与副歌。",
+        "default": "",
+        "optional": true,
+        "advanced": false,
+        "limit": 3000
+      },
+      {
+        "key": "duration_sec",
+        "label": "时长上限（秒）",
+        "type": "number",
+        "min": 5,
+        "max": 240,
+        "step": 1,
+        "default": 30,
+        "optional": false,
+        "advanced": false,
+        "hint": "模型可能提前结束。建议先用 10–30 秒对比试听。"
+      },
+      {
+        "key": "seed",
+        "type": "number",
+        "label": "随机种子",
+        "min": 0,
+        "max": 2147483647,
+        "step": 1,
+        "optional": true,
+        "default": "",
+        "advanced": true,
+        "hint": "留空随机生成。"
+      },
+      {
+        "key": "num_inference_steps",
+        "label": "推理步数",
+        "type": "number",
+        "default": 40,
+        "min": 1,
+        "max": 64,
+        "step": 1,
+        "hint": "默认 40 步。减少步数可加快评测速度。",
+        "advanced": true
+      },
+      {
+        "key": "cot",
+        "label": "内部乐谱规划",
+        "type": "select",
+        "options": [
+          [
+            "off",
+            "不使用"
+          ],
+          [
+            "full",
+            "开启"
+          ]
+        ],
+        "default": "off",
+        "hint": "先由模型生成内部 ABC 乐谱再合成，耗时更长。",
+        "advanced": true
+      }
+    ]
   }
 }

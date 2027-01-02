@@ -57,6 +57,8 @@ def main():
     parser.add_argument("models", nargs="*", help="model IDs or lite, full, all")
     parser.add_argument("--accept-ace-license", action="store_true",
                         help="I agree to licenses/ACE/LICENSE including the Acceptable Use Policy")
+    parser.add_argument("--accept-groova-research", action="store_true",
+                        help="I agree to the GroovaMusic non-commercial academic research license")
     args = parser.parse_args()
     if not args.models:
         for key, model in MODELS.items():
@@ -64,11 +66,15 @@ def main():
             print(f"{key:20} {size:5.2f} GB  {model['archive'] or 'source install'}")
         return
     presets = {"lite": ["qwen-0.6B-custom", "qwen-0.6B", "seed-v1", "f5", "ace-q4", "sheetsage2", "moss", "bandit", "denoise"],
-               "full": [m for m in MODELS if m not in ("ace-q4", "roformer")], "all": list(MODELS)}
+               "full": [m for m in MODELS if m not in ("ace-q4", "roformer", "groovamusic")],
+               "all": [m for m in MODELS if m != "groovamusic"]}
     selected = [key for name in args.models for key in presets.get(name, [name])]
     for key in selected:
         if key not in MODELS:
             parser.error(f"unknown model: {key}")
+        if key == "groovamusic" and not args.accept_groova_research:
+            parser.error("Read https://huggingface.co/inclusionAI/GroovaMusic/blob/main/LICENSE.txt "
+                         "first. For non-commercial academic research only. Add --accept-groova-research.")
         if key.startswith("ace-") and not args.accept_ace_license:
             parser.error("Read licenses/ACE/LICENSE first. To agree, add --accept-ace-license.")
     for name in dict.fromkeys(f for key in selected for f in MODELS[key]["files"]):

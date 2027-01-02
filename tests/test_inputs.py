@@ -14,7 +14,7 @@ class TestInputs(unittest.TestCase):
     def test_catalog(self):
         self.assertEqual(set(worker.CATALOG),{'f5','f5-ja','seed-v1','seed-v2','qwen-0.6B','qwen-1.7B',
                                              'qwen-0.6B-custom','qwen-1.7B-custom','ace-q4','ace-q8','sheetsage2','moss','bandit','roformer',
-                                             'denoise','isolate','restore','qwen-1.7B-design'})
+                                             'denoise','isolate','restore','qwen-1.7B-design','groovamusic'})
         with self.assertRaises(worker.InputError):worker.validate({'model':'dots'})
 
     def test_preferences(self):
@@ -81,6 +81,15 @@ class TestInputs(unittest.TestCase):
         model.generate_voice_design.assert_called_once_with(text="你好", instruct="温暖的声音",
                                                             language="Chinese", temperature=0.8)
         sf.write.assert_called_once_with(Path("job/render.wav"), "wave", 24000)
+
+    def test_groova_direct_evaluation(self):
+        form = dict(model="groovamusic", caption="Jazz trio", seed="0")
+        p = worker.validate(form)
+        self.assertEqual((p["lyrics"], p["cot"], p["num_inference_steps"], p["seed"]), ("", "off", 40, 0))
+        for invalid in (dict(music_mode="cover"), dict(abc="X:1"), dict(cot="invalid"),
+                        dict(duration_sec="241"), dict(num_inference_steps="0")):
+            with self.assertRaises(worker.InputError):
+                worker.validate({**form, **invalid})
 
     def test_music(self):
         for name in ("ace-q4", "ace-q8"):

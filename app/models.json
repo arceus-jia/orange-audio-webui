@@ -238,6 +238,22 @@
         "restore/mossformer2-sr-48k-f16.gguf"
       ],
       "version": "1.3"
+    },
+    "groovamusic": {
+      "archive": null,
+      "vram": 12,
+      "files": [
+        "groovamusic/LICENSE.txt",
+        "groovamusic/config.json",
+        "groovamusic/groova/config.json",
+        "groovamusic/groova/tokenizer.json",
+        "groovamusic/groova/tokenizer_config.json",
+        "groovamusic/msvae/bigvgan_v2_48khz_25hz_base_vae64.json",
+        "groovamusic/msvae/model.safetensors",
+        "groovamusic/groova/model.safetensors",
+        "groovamusic/groova.zip"
+      ],
+      "version": "2.0"
     }
   },
   "files": {
@@ -628,6 +644,42 @@
     "qwen-1.7B-design/speech_tokenizer/configuration.json": [
       76,
       "6bc26d64eb5024b4d1dab5a52371958b429256d6c9d59787f1f5294a54e0cebd"
+    ],
+    "groovamusic/LICENSE.txt": [
+      5244,
+      "5705fff8fc23866728c3b745302fed64507a8a98fdf8885c9becb61cdc34fbab"
+    ],
+    "groovamusic/config.json": [
+      442,
+      "334e431867935884f606ef5c8f55219887e2ff77b82fa1afa74ddb9c138c27c8"
+    ],
+    "groovamusic/groova/config.json": [
+      5019,
+      "b7ad28654492d00ef0ff4f64dd94c62ae0c94fa7f76d4d5bb7cec1f75b162a2c"
+    ],
+    "groovamusic/groova/tokenizer.json": [
+      11425601,
+      "f74c773082ca10b1a3de414f50491886b7f380f4b9557c84ef6d777e09a252fe"
+    ],
+    "groovamusic/groova/tokenizer_config.json": [
+      259,
+      "49009cb154499ecd9921e01b2fb85862ce8d1993c5ecb457a9b4170e5f34d34c"
+    ],
+    "groovamusic/msvae/bigvgan_v2_48khz_25hz_base_vae64.json": [
+      413,
+      "85b340016efa20c8af11d87d758e821dc7bbb54026a2dfd84666203c0ba18cc7"
+    ],
+    "groovamusic/msvae/model.safetensors": [
+      454412752,
+      "4bed0c26ff52d8c0262a8988946e2b2bcb0fc574ad5464a3c329be9f694cc9de"
+    ],
+    "groovamusic/groova/model.safetensors": [
+      11926718704,
+      "c324494bf8e9df856544b7a02f56df593c6d57677fc422bd0db09bacfb38acd6"
+    ],
+    "groovamusic/groova.zip": [
+      8086743,
+      "62e20af588de8ad320587ca6ce203622fe7989348649ec46059c7c4598590a08"
     ]
   }
 }

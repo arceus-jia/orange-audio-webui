@@ -51,6 +51,8 @@ def validate(form):
         params[key] = v
     if model == "moss" and form.get("purpose") == "reference":
         params["reference"] = True
+    if model == "groovamusic" and (form.get("music_mode", "free") != "free" or form.get("abc")):
+        raise InputError("GroovaMusic 仅支持直接生成。")
     if model.startswith("ace-"):
         mode = form.get("music_mode", "free")
         if mode == "score":
@@ -148,7 +150,10 @@ def execute(job):
     params = json.loads((job / "params.json").read_text(encoding="utf-8"))
     model = params["model"]
     repair = CATALOG[model]["group"] == "repair"
-    if model == "bandit":
+    if model == "groovamusic":
+        from groova_research import load, render
+        engine = load()
+    elif model == "bandit":
         from bandit import load_bandit
         engine = load_bandit()
     elif repair or model in ("moss", "sheetsage2", "roformer") or model.startswith("ace-"):
@@ -167,7 +172,9 @@ def execute(job):
         return {"segments": segments}
     if model == "sheetsage2":
         return {"abc": engine.transcribe(job / "source.wav"), "duration": params["duration_sec"]}
-    if repair:
+    if model == "groovamusic":
+        render(engine, job / "render.wav", params)
+    elif repair:
         engine.repair(job / "source.wav", job / "render.wav")
     elif model.startswith("ace-"):
         score = engine.generate(job / "render.wav", params)

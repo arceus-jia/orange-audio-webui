@@ -11,6 +11,36 @@ import library
 
 
 class ModelDownloadTest(unittest.TestCase):
+    def test_research_is_explicit_and_uses_upstream_only(self):
+        import download
+        from groova_research import checked_archive
+        key = "groovamusic"
+        files = library.sources()[key]
+        self.assertIn("groovamusic/groova.zip", files)
+        self.assertFalse(library.MODELS[key]["archive"])
+        for url in files.values():
+            self.assertTrue(url.startswith(("https://huggingface.co/inclusionAI/GroovaMusic/",
+                                            "https://codeload.github.com/inclusionAI/GroovaMusic/",
+                                            "https://files.pythonhosted.org/")))
+        with patch.object(download, "install") as install, patch("sys.stdout", io.StringIO()):
+            with patch.object(sys, "argv", ["download.py", "lite", "full", "all", "--accept-ace-license"]):
+                download.main()
+            self.assertTrue(set(files).isdisjoint(c.args[0] for c in install.call_args_list))
+            install.reset_mock()
+            with patch.object(sys, "argv", ["download.py", key]), patch("sys.stderr", io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    download.main()
+                install.assert_not_called()
+                sys.argv.append("--accept-groova-research")
+                download.main()
+            self.assertEqual(set(files), {c.args[0] for c in install.call_args_list})
+        with TemporaryDirectory() as tmp, patch.object(library, "ROOT", Path(tmp)):
+            path = Path(tmp) / "models/groovamusic/groova.zip"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"unverified archive")
+            with self.assertRaisesRegex(RuntimeError, "checksum"):
+                checked_archive("groovamusic/groova.zip")
+
     def test_design_full_and_optional_install(self):
         import download
         key = "qwen-1.7B-design"

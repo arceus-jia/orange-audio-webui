@@ -3,12 +3,15 @@ from pathlib import Path
 import hashlib
 import json
 import threading
-from model_sources import JAPANESE, JAPANESE_SHA, JAPANESE_SIZE, convert_japanese, source_url
+from model_sources import GROOVA_WHEELS, JAPANESE, JAPANESE_SHA, JAPANESE_SIZE, convert_japanese, source_url
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = json.loads((ROOT / 'app/models.json').read_text(encoding='utf-8'))
 FILES = MANIFEST['files']
 MODELS = MANIFEST['models']
+if (ROOT / "runtime/python/python.exe").is_file():
+    MODELS["groovamusic"]["files"].extend(GROOVA_WHEELS)
+    FILES.update({name: entry[:2] for name, entry in GROOVA_WHEELS.items()})
 verified = {}
 verify_lock = threading.Lock()
 
@@ -112,7 +115,7 @@ def download_file(name, target, progress, prefer_mirror=False):
         size, expected = JAPANESE_SIZE, JAPANESE_SHA
     original = source_url(name)
     urls = [original]
-    if original.startswith('https://huggingface.co/'):
+    if original.startswith('https://huggingface.co/') and not name.startswith('groovamusic/'):
         urls.append(original.replace('https://huggingface.co/', 'https://hf-mirror.com/'))
         if prefer_mirror:
             urls.reverse()

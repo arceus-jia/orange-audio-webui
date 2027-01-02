@@ -46,7 +46,7 @@
 
 ## 从源码运行
 
-适用于 x86-64 Linux 和 Windows 10 / 11，使用 Python 3.11、PyTorch 2.8 和 NVIDIA CUDA 12.8。准备好支持该版本 CUDA 的显卡驱动、[Git](https://git-scm.com/downloads)、[uv](https://docs.astral.sh/uv/getting-started/installation/) 和 `curl`。可先运行 `nvidia-smi` 检查驱动。建议预留至少 25 GB 磁盘空间，安装全部模型时建议预留 65 GB 或更多。
+适用于 x86-64 Linux 和 Windows 10 / 11，使用 Python 3.11、PyTorch 2.8 和 NVIDIA CUDA 12.8。准备好支持该版本 CUDA 的显卡驱动、[Git](https://git-scm.com/downloads)、[uv](https://docs.astral.sh/uv/getting-started/installation/) 和 `curl`。可先运行 `nvidia-smi` 检查驱动。建议预留至少 25 GB 磁盘空间，使用 `all` 时建议预留 65 GB 或更多，另装 GroovaMusic 还需要约 12.4 GB。
 
 ### 1. 下载代码并安装依赖
 
@@ -98,6 +98,7 @@ uv run --no-project --python 3.11 install.py
 | 局部改词，试听后拖动选区 | `f5` 中英 / `f5-ja` 日语 | 4 GB |
 | 音色转换，保留原台词 | `seed-v1` / `seed-v2` | 4 / 6 GB |
 | 音乐创作，选择一种量化版本即可 | `ace-q4` / `ace-q8` | 8 / 12 GB |
+| 音乐研究评测，须单独确认许可 | `groovamusic` | 12 GB |
 | 语音转文字、克隆参考音频逐字稿 | `moss` | 4 GB 起，长录音建议更多 |
 | 录音降噪，减轻底噪 | `denoise` · MossFormer2 SE | 建议 4 GB |
 | 前景人声提取，压低配乐和环境声 | `isolate` · Inworld Voice Isolator | 建议 4 GB |
@@ -153,7 +154,7 @@ python download.py moss
 
 ### 音乐创作
 
-基于 [ACE Music](https://acemusic.ai) v1 Flash 和 [SheetSage2](https://huggingface.co/m-a-p/SheetSage2)。请先阅读 [ACE 社区许可和可接受使用政策](licenses/ACE/LICENSE)，同意后再执行以下命令。也可将模型 ID 换成 `lite`、`full` 或 `all`。2.0 的 `lite` 安装 9 款，`full` 安装 16 款，`all` 安装全部 18 个模型。
+基于 [ACE Music](https://acemusic.ai) v1 Flash 和 [SheetSage2](https://huggingface.co/m-a-p/SheetSage2)。请先阅读 [ACE 社区许可和可接受使用政策](licenses/ACE/LICENSE)，同意后再执行以下命令。也可将模型 ID 换成 `lite`、`full` 或 `all`。2.0 的 `lite` 安装 9 款，`full` 安装 16 款，`all` 安装 18 个常规模型。这三个选项均跳过 GroovaMusic。
 
 ```sh
 python download.py ace-q4 sheetsage2 --accept-ace-license
@@ -163,6 +164,20 @@ python download.py ace-q4 sheetsage2 --accept-ace-license
 - **Cover 翻唱**可以导入 ABC 乐谱，或上传有权使用的歌曲自动扒谱。扒谱完成后会释放模型，再由 ACE 按乐谱生成。可以先用 15 至 30 秒的片段试效果。原谱可在「我的作品」下载，修改后请在刷新前导出 ABC。
 - **演唱语言**默认自动识别，也可以指定中文、英语、日语或韩语。歌词留空时生成纯音乐。
 - **高级参数**中，推理深度默认选「标准」。想快速试写可选「快速」，选「深度」会增加计算时间。推理步数和采样器只影响音频生成，建议先用 15 步和 AB3。比较不同设置时可以固定随机种子。
+
+### GroovaMusic 研究评测（2.0 可选）
+
+仅供本人开展非商业学术研究，例如比较参数或模型。请先阅读[官方许可](https://huggingface.co/inclusionAI/GroovaMusic/blob/main/LICENSE.txt)。不得用于娱乐制作、生产、商用或为他人生成音乐。普通创作请选 ACE 并遵守其许可。
+
+1. 个人模式打开「音乐创作」选择「GroovaMusic · 研究评测」。开启局域网访问或使用 `--listen` 后，只有登录的 `admin` 可以看到并使用。访客、普通账号及共享时免登录的本机页面均不提供此功能。需要时请在设置中开启「要求账号登录」并登录管理员账号。
+2. 确认许可后点击安装，工作台从官方 [Hugging Face](https://huggingface.co/inclusionAI/GroovaMusic) 和 [GitHub](https://github.com/inclusionAI/GroovaMusic) 下载固定版本的权重和推理代码，约 12.4 GB。Windows 整合包还会从 PyPI 下载所需的少量依赖。所有文件均校验 SHA-256。整合包、补丁和网盘都不提供该模型或上游代码。
+3. 填写风格和配器，中文或英文歌词可选。先用 10–30 秒试听，固定种子比较步数。可开启内部乐谱规划，耗时更长。这里仅支持直接生成 48 kHz 立体声 WAV。导入乐谱、扒谱、Cover 请切回 ACE。
+
+从源码安装时也可在主虚拟环境执行以下命令，已有环境请先按上文重跑安装脚本以补齐依赖。
+
+```sh
+python download.py groovamusic --accept-groova-research
+```
 
 ## 共享与账号
 

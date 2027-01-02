@@ -46,7 +46,7 @@ if (privateMusic) {
     document.querySelector('.guide-list a[href="#music"]').hidden = true;
     delete groups.music;
     for (const id of Object.keys(models)) {
-      if (id.startsWith("ace-") || id === "sheetsage2") delete models[id];
+      if (models[id].group === "music" || id === "sheetsage2") delete models[id];
     }
   }
 }
@@ -550,7 +550,8 @@ function modelDetails(id) {
   return [
     tr(m.group === "score" ? "自动扒谱" : groups[m.group][0]) + " · " + tr(m.name),
     tr(modelStatus(id)) + " · " + info.size + " GB · " + tr("建议显存") + " " + info.vram + " GB" + (info.version ? " · v" + info.version + "+" : ""),
-    id === "roformer" ? "models/roformer/bs-roformer-sw-q8_0.gguf" : info.archive,
+    id === "groovamusic" ? tr("仅限非商业学术研究，从官方来源按需安装。") :
+      id === "roformer" ? "models/roformer/bs-roformer-sw-q8_0.gguf" : info.archive,
   ];
 }
 $("save-models").onclick = () => {
@@ -639,6 +640,11 @@ function sourceLink(url, text) {
   link.rel = "noopener noreferrer";
   return link;
 }
+const researchLicense = "https://huggingface.co/inclusionAI/GroovaMusic/blob/main/LICENSE.txt";
+let researchAccepted = false;
+function confirmResearch() {
+  return researchAccepted ||= confirm(tr("我已阅读 GroovaMusic 许可，仅用于本人非商业学术研究评测，不用于生产、商用或为他人生成音乐。确认继续？"));
+}
 function canInstall(id) {
   return installable.includes(id) && inventory[id].state !== "ready" &&
     (manageModels || inventory[id].state === "missing");
@@ -650,6 +656,7 @@ function installError(id, reason) {
     : "无法读写模型文件，请检查磁盘空间和模型目录权限。");
   const problem = tr(reason === "network" ? "无法连接下载源，或下载中断。" :
     reason === "verification" ? "文件校验未通过，未安装该文件。" : "安装未完成。");
+  if (id === "groovamusic") return problem + tr("请重试或使用下方官方链接。网盘不提供此模型。");
   if (!inventory[id].archive) return problem + tr("歌曲六轨没有网盘包，请重试或使用下方的原始文件链接。");
   return problem + tr(shared
     ? "请重试，或请管理员从网盘下载下方 ZIP，安装到服务器。"
@@ -661,7 +668,9 @@ function downloadOptions(id) {
   const main = id.startsWith("seed-") ? "Seed-VC" : id;
   const url = (files.find(([name]) => name.startsWith(main + "/")) || files[0])[1];
   const zenodo = url.startsWith("https://zenodo.org/");
-  const provider = zenodo ? "Zenodo" : "Hugging Face";
+  const research = id === "groovamusic";
+  const provider = research ? "Hugging Face + GitHub" + (windowsVersion ? " + PyPI" : "") :
+    zenodo ? "Zenodo" : "Hugging Face";
   if (canInstall(id)) {
     const start = element("button", "primary install-model", shared ? "安装到服务器" : "安装到本机");
     start.type = "button";
@@ -674,6 +683,7 @@ function downloadOptions(id) {
       tr("自动下载并校验 {n} 个文件").replace("{n}", files.length));
     if (id.startsWith("ace-")) info.append(" · ", sourceLink("/ace-license.txt", "查看 ACE 许可与使用政策 ↗"));
     if (id === "roformer") info.append(" · " + tr("歌曲六轨请先核对上游使用授权。"));
+    if (research) info.append(" · ", sourceLink(researchLicense, "研究许可 ↗"));
     box.append(start, note, info);
   } else if (inventory[id].state !== "ready") {
     box.append(element("small", "warning", "请联系工作台管理员安装此模型，或选择其他可用模型。"));
@@ -696,7 +706,11 @@ function downloadOptions(id) {
   }
   const home = zenodo ? url.split("/files/")[0] : url.slice(0, url.lastIndexOf("/")).replace("/resolve/", "/tree/");
   const links = element("div", "source-links");
-  links.append(sourceLink(home, tr("查看来源") + " · " + provider + " ↗"));
+  if (research) {
+    links.append(sourceLink("https://huggingface.co/inclusionAI/GroovaMusic", "Hugging Face ↗"),
+      sourceLink("https://github.com/inclusionAI/GroovaMusic", "GitHub ↗"), sourceLink(researchLicense, "研究许可 ↗"));
+    more.append(element("small", "", "手动安装时按下方路径保存文件。将 GitHub 源码压缩包改名为 groova.zip，保留压缩格式。"));
+  } else links.append(sourceLink(home, tr("查看来源") + " · " + provider + " ↗"));
   if (id === "roformer" && !canInstall(id)) links.append(element("small", "", "歌曲六轨请先核对上游使用授权。"));
   const manual = element("details", "manual-files");
   manual.append(element("summary", "", tr("原始文件与路径") + " (" + files.length + ")"));
@@ -706,8 +720,8 @@ function downloadOptions(id) {
   for (const [name, path] of files) {
     const row = element("div", "source-links");
     const label = path.endsWith(".pt") ? path.split("/").pop() : "models/" + name;
-    row.append(sourceLink(path + "?download=true", label));
-    if (!zenodo) row.append(sourceLink(path.replace("huggingface.co/", "hf-mirror.com/") + "?download=true", "国内镜像 ↗"));
+    row.append(sourceLink(research ? path : path + "?download=true", label));
+    if (!zenodo && !research) row.append(sourceLink(path.replace("huggingface.co/", "hf-mirror.com/") + "?download=true", "国内镜像 ↗"));
     manual.append(row);
   }
   more.append(links, manual);
@@ -737,6 +751,7 @@ function displayDownload(id, text) {
 }
 async function installModel(id, resume = false) {
   if (downloading) return;
+  if (!resume && id === "groovamusic" && !confirmResearch()) return;
   if (!resume && id.startsWith("ace-") && !settings.aceTerms) {
     if (!confirm(tr("请先阅读 ACE 许可与使用政策。确认同意并下载吗？"))) return;
     settings.aceTerms = true;
@@ -870,7 +885,7 @@ function showInstall(id) {
   if (downloading) displayDownload(downloading, tr("正在下载并校验，可继续使用其他工具。"));
   $("model-help").textContent = disabled ? tr("在「模型管理」里打开这个模型的开关即可。") : "";
   $("model-rescan").hidden = disabled;
-  $("install-guide").hidden = !local;
+  $("install-guide").hidden = !local || id === "groovamusic";
   $("rescan-note").textContent = "";
 }
 
@@ -879,7 +894,14 @@ function changeModel(next) {
   clip?.stop();
   document.querySelectorAll(".preview").forEach((audio) => audio.pause());
   const available = enabled(next);
-  const consent = group === "music" && available && !settings.aceTerms;
+  const consent = next.startsWith("ace-") && available && !settings.aceTerms;
+  $("music-credit").hidden = !next.startsWith("ace-");
+  $("research-note").hidden = next !== "groovamusic";
+  if (next === "groovamusic") {
+    $("research-note").replaceChildren(sourceLink(researchLicense, "研究许可 ↗"), " · ",
+      tr("仅限非商业学术研究，从官方来源按需安装。"));
+  }
+  $("subtitle").textContent = tr(next === "groovamusic" ? "输入风格和中英文歌词，对比不同生成参数的效果。" : groups[group][1]);
   model = available && !consent ? next : "";
   $("consent").hidden = !consent;
   $("no-model").hidden = available;
@@ -918,8 +940,6 @@ function selectGroup(next) {
   $("result-heading").textContent = tr(speech ? "转录结果" : split ? "分轨试听" : "试听结果");
   $("example").disabled = speech && !!working.asr;
   $("title").textContent = tr(groups[next][0]);
-  $("subtitle").textContent = tr(groups[next][1]);
-  $("music-credit").hidden = next !== "music";
   modelOptions(preferred);
   changeModel($("model").value);
   renderResult();
@@ -944,8 +964,9 @@ function paintModel() {
 async function control(action, target) {
   const headers = {"X-Workbench": action};
   if (target) headers["X-Model"] = target;
+  if (target === "groovamusic" && researchAccepted) headers["X-Groova-Research"] = "accepted";
+  if (target && musicKey) headers["X-Music-Key"] = musicKey;
   if (action === "install-model" || action === "remove-model") {
-    if (musicKey) headers["X-Music-Key"] = musicKey;
     if (settings.aceTerms) headers["X-ACE-Terms"] = "accepted";
   }
   const res = await workbenchRequest(headers);
@@ -1100,7 +1121,7 @@ function renderResult() {
   const t = currentTask(),
     state = t?.state || "idle";
   const scoreTask = group === "music" && working.score;
-  $("model").disabled = false;
+  $("model").disabled = Boolean(scoreTask);
   $("tracks").hidden = true;
   $("candidates").hidden = group !== "design";
   if (group !== "separate" || !model) $("tracks").replaceChildren();
@@ -1193,6 +1214,7 @@ async function submit(task, body, headers = {}) {
   try {
     if (musicKey) headers["X-Music-Key"] = musicKey;
     if (shared && settings.aceTerms) headers["X-ACE-Terms"] = "accepted";
+    if (task.model === "groovamusic" && researchAccepted) headers["X-Groova-Research"] = "accepted";
     return await workbenchRequest(headers, body);
   } finally {
     clearInterval(timer);
@@ -1217,6 +1239,7 @@ $("form").onsubmit = async (e) => {
   e.preventDefault();
   const g = group, m = model;
   if (!m || $("generate").disabled) return;
+  if (m === "groovamusic" && !confirmResearch()) return;
   clip?.stop();
   const body = new FormData(e.currentTarget);
   body.set("model", m);

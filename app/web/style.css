@@ -800,8 +800,8 @@ nav .manage { margin: 0; }
 #compare { margin-top: 12px; }
 .model-row .install-note, #no-model .install-note { color: var(--accent); }
 .model-row .install-note:not([hidden]) + .auto-source, #no-model .install-note:not([hidden]) + .auto-source { display: none; }
-#music-credit { margin: -6px 0 20px; font-size: 14px; line-height: 1.6; }
-#music-credit a { color: var(--accent); font-weight: 650; }
+#music-credit, #research-note { margin: -6px 0 20px; font-size: 14px; line-height: 1.6; }
+#music-credit a, #research-note a { color: var(--accent); font-weight: 650; }
 #consent { border: 1px solid var(--line); background: white; padding: 20px; border-radius: 12px; margin-top: 15px; }
 #consent p { margin: 0 0 14px; }
 #in-lyrics { min-height: 133px; }

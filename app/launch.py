@@ -115,6 +115,10 @@ def preferences(data):
     }
 
 
+def visible(entries, research):
+    return entries if research else {k: v for k, v in entries.items() if k != "groovamusic"}
+
+
 class Page(BaseHTTPRequestHandler):
     def send(self, data, kind="text/plain; charset=utf-8", status=200, **headers):
         if isinstance(data, str):
@@ -141,6 +145,10 @@ class Page(BaseHTTPRequestHandler):
     def music_access(self):
         key = self.server.music_key
         return not key or secrets.compare_digest(key, self.headers.get("X-Music-Key", "").encode())
+
+    def research_access(self, uid, page_id):
+        # On a shared listener only an authenticated admin may run research jobs.
+        return uid == 1 and (page_id != "local" or not self.server.shared)
 
     def cookie(self):
         cookies = SimpleCookie()
@@ -198,9 +206,16 @@ class Page(BaseHTTPRequestHandler):
             if self.path == "/login":
                 return self.send("", status=303, Location="/")
             admin = user["id"] == 1
-            cfg = {**self.server.config, "shared": page_id != "local", "settings": preferences(json.loads(user["prefs"])),
-                   "inventory": library.inventory(), "pageId": page_id,
-                   "manageModels": admin, "installable": list(worker.CATALOG) if admin else [],
+            research = self.research_access(user["id"], page_id)
+            models = visible(worker.CATALOG, research)
+            prefs = preferences(json.loads(user["prefs"]))
+            if not research:
+                prefs["disabled"] = [k for k in prefs["disabled"] if k in models]
+                prefs["selected"] = {k: v for k, v in prefs["selected"].items() if v in models}
+            cfg = {**self.server.config, "shared": page_id != "local", "settings": prefs,
+                   "models": models, "sources": visible(self.server.config.get("sources", {}), research),
+                   "inventory": visible(library.inventory(), research), "pageId": page_id,
+                   "manageModels": admin, "installable": list(models) if admin else [],
                    "account": {"name": user["name"], "id": user["id"], "admin": admin,
                                "guest": page_id == "guest", "setup": bool(self.server.accounts.code),
                                "hasPassword": bool(user["password"]), "forced": self.server.forced,
@@ -245,7 +260,7 @@ class Page(BaseHTTPRequestHandler):
             self.server.accounts.save(uid, job / "reference.wav", name, transcript=text)
         return self.json(True)
 
-    def remove_model(self, key):
+    def remove_model(self, key, research):
         with ExitStack() as locks:
             for lock in (library.install_lock, QUEUE, library.verify_lock):
                 if not lock.acquire(blocking=False):
@@ -257,7 +272,7 @@ class Page(BaseHTTPRequestHandler):
                 library.remove_model(key)
             except (OSError, RuntimeError):
                 return self.send("failed", status=500)
-        return self.send(json.dumps(library.inventory()), "application/json")
+        return self.json(visible(library.inventory(), research))
 
     def do_POST(self):
         if self.path != "/":
@@ -290,6 +305,10 @@ class Page(BaseHTTPRequestHandler):
         if user is None or self.headers.get("X-Page") != page_id:
             return self.send("请重新登录。", status=401)
         uid = user["id"]
+        research = self.research_access(uid, page_id)
+        target = self.headers.get("X-Model", "")
+        if target == "groovamusic" and (not research or not self.music_access()):
+            raise Denied
         if uid == 0 and action not in (None, "status", "inventory", "voices", "read-item", "cancel-score"):
             raise Denied
         if action == "logout":
@@ -357,15 +376,18 @@ class Page(BaseHTTPRequestHandler):
                     pass
             return self.send(json.dumps(bool(job)), "application/json")
         if action == "install-status":
-            return self.send(json.dumps(library.installation.copy()), "application/json")
+            info = library.installation.copy()
+            return self.json({} if not research and info.get("model") == "groovamusic" else info)
         if action in ("install-model", "remove-model"):
-            key = self.headers.get("X-Model", "")
+            key = target
             if key not in worker.CATALOG:
                 return self.send_error(403)
             if (key.startswith("ace-") or key == "sheetsage2") and not self.music_access():
                 return self.send_error(403)
             if action == "remove-model":
-                return self.remove_model(key)
+                return self.remove_model(key, research)
+            if key == "groovamusic" and self.headers.get("X-Groova-Research") != "accepted":
+                raise Denied
             if key.startswith("ace-") and self.headers.get("X-ACE-Terms") != "accepted":
                 return self.send_error(403)
             if self.server.shared:
@@ -374,14 +396,14 @@ class Page(BaseHTTPRequestHandler):
                     return self.send_error(403)
             return self.send(json.dumps(library.start_install(key)), "application/json")
         if action == "inventory":
-            return self.send(json.dumps(library.inventory()), "application/json")
+            return self.json(visible(library.inventory(), research))
         if action == "verify":
-            key = self.headers.get("X-Model", "")
+            key = target
             if key not in worker.CATALOG or not library.verify_lock.acquire(blocking=False):
                 return self.send("busy", status=409)
             try:
                 library.inspect_model(key, verify=True)
-                return self.send(json.dumps(library.inventory()), "application/json")
+                return self.json(visible(library.inventory(), research))
             finally:
                 library.verify_lock.release()
         if action == "folder":
@@ -396,7 +418,10 @@ class Page(BaseHTTPRequestHandler):
             except (AttributeError, OSError):
                 return self.send("false", "application/json")
         if action == "status":
-            return self.send(json.dumps(GPU.status()), "application/json")
+            status = GPU.status()
+            if not research and status["model"] == "groovamusic":
+                status["model"] = None
+            return self.json(status)
         if action == "release":
             state = "busy" if QUEUE.locked() else GPU.release()
             return self.send(json.dumps(state), "application/json")
@@ -416,7 +441,9 @@ class Page(BaseHTTPRequestHandler):
             except (ValueError, AttributeError):
                 return self.send("请检查上传的音频和文字。", status=400)
             model = fields.get("model", "")
-            if model.startswith("ace-") or model == "sheetsage2":
+            if model == "groovamusic" and (not research or self.headers.get("X-Groova-Research") != "accepted"):
+                raise Denied
+            if model.startswith("ace-") or model in ("sheetsage2", "groovamusic"):
                 if not self.music_access():
                     return self.send_error(403)
             score_id = self.headers.get("X-Score") if model == "sheetsage2" else None
@@ -532,7 +559,8 @@ def main():
         gpu["error"] += " 请查看 startup.log。"
         print(gpu["error"])
     bind = "0.0.0.0" if shared else "127.0.0.1"
-    with ThreadingHTTPServer((bind, args.port), Page) as server:
+    with ThreadingHTTPServer((bind, args.port), Page) as server, tempfile.TemporaryDirectory(prefix="orange-research-") as deps:
+        os.environ["ORANGE_RESEARCH_DIR"] = deps
         server.shared = shared
         server.forced = args.listen
         server.cookie = f"orange_{server.server_port}"
@@ -546,7 +574,7 @@ def main():
             server.allowed_hosts.update(args.allow_host)
         GPU.set_idle(preferences(json.loads(accounts.user(1)["prefs"]))["idle"] * 60)
         server.update_source = update_source()
-        server.config = {"gpu": gpu, "models": worker.CATALOG, "privateMusic": bool(key),
+        server.config = {"gpu": gpu, "privateMusic": bool(key),
                          "sources": library.sources(), "updateSource": server.update_source,
                          "windowsVersion": VERSION if PORTABLE else None}
         server.page = (WEB / "index.html").read_text(encoding="utf-8").replace("__VERSION__", VERSION)

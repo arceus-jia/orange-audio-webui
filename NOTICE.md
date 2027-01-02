@@ -26,4 +26,6 @@
 - 影视三轨使用 [K. Watcharasupat 等的 Bandit v2 多语权重 checkpoint-multi.ckpt](https://zenodo.org/records/12701995)，按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 使用原始权重。
 - 歌曲六轨使用 [BS-RoFormer SW Q8_0](https://huggingface.co/audio-cpp/audio.cpp-gguf/tree/b0cc520b36ebcf0434a97184224a670677379895/BS-RoFormer-SW-GGUF)。[上游模型表](https://huggingface.co/audio-cpp/audio.cpp-gguf)没有给 SW 检查点列出明确许可，使用前请核对授权。仓库不附带权重。
 
+- 可选的 GroovaMusic 研究评测由用户从上游下载[代码](https://github.com/inclusionAI/GroovaMusic)和[权重](https://huggingface.co/inclusionAI/GroovaMusic)。两者均未随本项目分发。请遵守[非商业学术研究许可](https://huggingface.co/inclusionAI/GroovaMusic/blob/main/LICENSE.txt)，不得用于生产、商用或为他人生成音乐。
+
 各模型下载地址和版本由[下载源清单](app/model_sources.py)指定，文件大小与 SHA-256 收录在 [模型清单](app/models.json)。

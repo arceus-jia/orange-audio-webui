@@ -134,6 +134,46 @@ class SharedTest(unittest.TestCase):
         self.assertFalse((self.root / "data/users").exists())
         self.assertEqual(self.store.items(1, "outputs"), [])
 
+    def test_research_personal_and_shared(self):
+        key = "groovamusic"
+        self.server.config["sources"] = launch.library.sources()
+        self.assertIn(key, json.loads(self.request({}, method="GET")[1])["installable"])
+        accepted = {"X-Music-Key": "test-only", "X-Groova-Research": "accepted"}
+        install = {"X-Workbench": "install-model", "X-Model": key}
+        form = {"Content-Type": "multipart/form-data"}
+        (self.root / "cache").mkdir()
+        with patch.object(launch, "ROOT", self.root), \
+             patch.object(launch.library, "start_install", return_value=True) as start, \
+             patch.object(launch, "read_form", return_value={"model": key}), \
+             patch.object(launch, "generate", return_value={"error": "test"}) as infer:
+            self.assertEqual(self.post({**install, "X-Music-Key": "test-only"}), 403)
+            self.assertEqual(self.post({**install, "X-Groova-Research": "accepted"}), 403)
+            self.assertEqual(self.post({**form, "X-Music-Key": "test-only", "X-ACE-Terms": "accepted"}), 403)
+            with patch.object(launch.library, "inspect_model", return_value={"state": "missing"}):
+                self.assertEqual(self.post({**install, **accepted}), 200)
+            with patch.object(launch.library, "inspect_model", return_value={"state": "ready"}):
+                self.assertEqual(self.post({**form, **accepted}), 422)
+            self.token = self.ordinary()
+            for role in ("user", "guest", "local"):
+                headers = {}
+                if role == "guest":
+                    self.store.login_policy(False)
+                    self.token = ""
+                    headers = {"X-Page": "guest"}
+                if role == "local":
+                    self.server.forced = False
+                    host = f"127.0.0.1:{self.server.server_port}"
+                    headers = {"Host": host, "Origin": "http://" + host, "X-Page": "local"}
+                self.assertNotIn(key.encode(), self.request(headers, method="GET")[1])
+                self.assertNotIn(key.encode(), self.request({**headers, "X-Workbench": "inventory"})[1])
+                self.assertEqual(self.post({**headers, **accepted, **form}), 403)
+                for action in ("install-model", "verify", "remove-model"):
+                    self.assertEqual(self.post({**headers, **accepted, **install, "X-Workbench": action}), 403)
+            self.server.shared = False
+            self.assertIn(key, json.loads(self.request(headers, method="GET")[1])["models"])
+            start.assert_called_once_with(key)
+            infer.assert_called_once()
+
     def test_install_requires_admin_and_music_consent(self):
         headers = {"X-Workbench": "install-model", "X-Model": "restore"}
         with patch.object(launch.library, "start_install", return_value=True) as start, \

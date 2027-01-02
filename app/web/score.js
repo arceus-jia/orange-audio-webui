@@ -5,8 +5,9 @@ function createScore() {
   let cover = false, current = null, file = null, busy = "", ticket = "", cancelled = false;
   let playing, timer, draft, lastTempo;
   const demo = 'X:1\nT:Orange\nM:4/4\nL:1/4\nQ:1/4=100\nK:C\n"C"C E G A | "Am7"G2 E2 | "Fmaj7"F A G E | "G7"D2 "C"C2 |';
-  const manual = () => group === "music" && cover;
-  const blocked = () => group === "music" && (!!busy || (cover && !current));
+  const ace = () => group === "music" && model.startsWith("ace-");
+  const manual = () => ace() && cover;
+  const blocked = () => ace() && (!!busy || (cover && !current));
   const usable = () => enabled("sheetsage2") && !gpu.error;
   const notice = (value = "") => { $("error").textContent = message(value); };
   function stop() {
@@ -30,7 +31,7 @@ function createScore() {
   const clean = raw => raw.replace(/\r\n?/g, "\n").trim();
   function refresh() {
     stop();
-    const visible = group === "music" && !!model;
+    const visible = ace();
     $("music-mode").hidden = !visible;
     $("free-mode").setAttribute("aria-pressed", String(!cover));
     $("cover-mode").setAttribute("aria-pressed", String(cover));
@@ -83,7 +84,7 @@ function createScore() {
       if (cache.size > 10) cache.delete(cache.keys().next().value);
     }
     if (duration) {
-      if (group === "music" && $("in-duration_sec")) $("in-duration_sec").value = duration;
+      if (ace() && $("in-duration_sec")) $("in-duration_sec").value = duration;
       else (drafts.music ??= {}).duration_sec = duration;
     }
     setMode(true);
@@ -105,7 +106,7 @@ function createScore() {
           key = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()))).join(".");
           if (!force && cache.has(key)) {
             current = cache.get(key);
-            if ($("in-duration_sec")) $("in-duration_sec").value = current.duration;
+            if (ace() && $("in-duration_sec")) $("in-duration_sec").value = current.duration;
             else (drafts.music ??= {}).duration_sec = current.duration;
             return;
           }
@@ -118,7 +119,7 @@ function createScore() {
         if (cancelled) return;
         if (!transcribe) {
           clearFile();
-          if (group === "music" && $("in-seed")) $("in-seed").value = result.seed;
+          if (ace() && $("in-seed")) $("in-seed").value = result.seed;
           else (drafts.music ??= {}).seed = result.seed;
         }
         accept(result.abc, transcribe ? "扒谱完成" : "写谱完成", result.duration, key);
